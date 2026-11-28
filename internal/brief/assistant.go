@@ -1,11 +1,13 @@
 package brief
 
 import (
+	"fmt"
 	"path"
 	"strings"
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/profile"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/slop"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/task"
 )
 
@@ -42,7 +44,7 @@ func characterRules(c project.Config) []string {
 
 // pickPersonas chooses the personas the active task needs. Signals are deliberately simple and
 // visible (tags, profile, file patterns) so a person can predict and override them.
-func pickPersonas(t *task.Task, prof string, changed []profile.Change) ([]Persona, []string) {
+func pickPersonas(p *project.Project, t *task.Task, prof string, changed []profile.Change) ([]Persona, []string) {
 	if t == nil {
 		return []Persona{{Name: "aitk-team", Why: "no active task: find the SDLC phase of the request", Run: "aitk prompt aitk-team <request>"}}, []string{"sdlc"}
 	}
@@ -107,6 +109,16 @@ func pickPersonas(t *task.Task, prof string, changed []profile.Change) ([]Person
 	if code && !tests && prof != "lite" {
 		add("aitk-qa", "code changed without a test change: add the missing tests", "fix", "testing")
 	}
+	if tags["spike"] || tags["idea"] || tags["creative"] || tags["design"] {
+		add("aitk-creative", "spike/idea/design task: several different options, explicit criteria, a small proof", t.Title)
+	}
+	paths := make([]string, 0, len(changed))
+	for _, c := range changed {
+		paths = append(paths, c.Path)
+	}
+	if hits := slop.Scan(p, paths); len(hits) > 0 {
+		add("aitk-deslop", fmt.Sprintf("%d AI-slop hit(s), first %s:%d [%s]", len(hits), hits[0].File, hits[0].Line, hits[0].Rule), "fix", "anti-slop")
+	}
 	if prof == "strict" {
 		topics = append(topics, "review")
 	}
@@ -125,4 +137,30 @@ func contains(xs []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// reviewRules tell the agent to review until a pass finds 0 before moving on, and to stop and
+// ask when the passes are not converging.
+func reviewRules(c project.Config, t *task.Task, prof string) []string {
+	var r []string
+	if t == nil {
+		return nil // no task: nothing to review or finish yet (a quick lite close is exempt)
+	}
+	started := t.Review != nil && len(t.Review.Passes) > 0 && t.Review.Passes[len(t.Review.Passes)-1].Findings > 0
+	if prof != "strict" && (c.ReviewRequired(prof) || (c.ReviewLoop() && started)) { // lite too once a pass found something
+		r = append(r, "Review until clean: review your change, record aitk review pass --findings N, fix what it found, and repeat until a pass finds 0. Only then close.")
+	}
+	if c.ReviewLoop() && prof == "strict" {
+		r = append(r, "Strict work: review your own change until a pass finds 0 and close again; then another tool records the independent pass.")
+	}
+	if c.OneTaskAtATime() {
+		r = append(r, "One task at a time: finish this task (or aitk task block <id> --reason \"…\") before starting another.")
+	}
+	if t != nil && t.Review != nil {
+		ps := t.Review.Passes
+		if n := len(ps); n >= 3 && ps[n-1].Findings > 0 && ps[n-1].Findings >= ps[n-2].Findings {
+			r = append(r, fmt.Sprintf("Review is not converging (%d, %d, %d findings in the last passes): stop and ask the user whether to split the task or change the approach.", ps[n-3].Findings, ps[n-2].Findings, ps[n-1].Findings))
+		}
+	}
+	return r
 }

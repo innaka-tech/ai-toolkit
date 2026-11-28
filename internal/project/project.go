@@ -77,7 +77,9 @@ func pick(env, cfg, def string, allowed ...string) string {
 }
 
 type QualityCfg struct {
-	RegressionTests *bool `toml:"regression_tests,omitempty" json:"regression_tests,omitempty"`
+	RegressionTests *bool  `toml:"regression_tests,omitempty" json:"regression_tests,omitempty"`
+	Review          string `toml:"review,omitempty" json:"review,omitempty"`
+	OneTask         *bool  `toml:"one_task,omitempty" json:"one_task,omitempty"`
 }
 
 // RunSettings returns [run], empty when not configured.
@@ -92,6 +94,25 @@ func (c Config) RunSettings() RunCfg {
 func (c Config) RegressionTestsRequired() bool {
 	return c.Quality.RegressionTests == nil || *c.Quality.RegressionTests
 }
+
+// ReviewRequired reports whether a task of this profile needs review passes until one finds 0
+// before it is done. [quality] review: "standard" (the default: standard and strict work), or
+// "strict" or its alias "off" (the old behaviour: only strict work, which always needs its
+// independent review). Lite work never needs it, so a quick close without a task stays quick.
+func (c Config) ReviewRequired(profile string) bool {
+	if c.ReviewLoop() {
+		return profile == "standard" || profile == "strict"
+	}
+	return profile == "strict"
+}
+
+// ReviewLoop reports whether agents review their own work until a pass finds 0 (on strict work
+// too): on by default; [quality] review = "strict" or "off" turns it off.
+func (c Config) ReviewLoop() bool { return c.Quality.Review == "" || c.Quality.Review == "standard" }
+
+// OneTaskAtATime reports whether an agent must finish (or block) the active task before it
+// starts another in the same worktree (default true).
+func (c Config) OneTaskAtATime() bool { return c.Quality.OneTask == nil || *c.Quality.OneTask }
 
 type UATCfg struct {
 	Required string `toml:"required,omitempty" json:"required,omitempty"`
@@ -242,6 +263,9 @@ type Project struct {
 	GitDir    string // per-worktree git dir
 	CommonDir string // shared git dir
 	Config    Config
+
+	relMu sync.Mutex
+	rels  map[string]string // GitRel cache
 }
 
 // Paths relative to Root.
@@ -261,6 +285,79 @@ const (
 // Path joins rel onto the project root.
 func (p *Project) Path(rel ...string) string {
 	return filepath.Join(append([]string{p.Root}, rel...)...)
+}
+
+// GitRel returns the repository-relative path git uses for one of aitk's directories: when it
+// (or a parent, like docs) is a symlink to another directory inside the repository, git tracks
+// the files under the link's target, and pathspecs through the link are refused. A directory
+// that resolves outside the repository, to the root itself, or cannot be resolved is returned
+// unchanged. Results are cached per Project: callers ask for every changed file.
+func (p *Project) GitRel(dir string) string {
+	p.relMu.Lock()
+	defer p.relMu.Unlock()
+	if r, ok := p.rels[dir]; ok {
+		return r
+	}
+	r := p.gitRel(dir)
+	if p.rels == nil {
+		p.rels = map[string]string{}
+	}
+	p.rels[dir] = r
+	return r
+}
+
+func (p *Project) gitRel(rel string) string {
+	root, err := filepath.EvalSymlinks(p.Root)
+	if err != nil {
+		return rel
+	}
+	rest := ""
+	dir := filepath.FromSlash(rel)
+	for dir != "." && dir != string(filepath.Separator) && dir != "" {
+		if real, err := filepath.EvalSymlinks(filepath.Join(p.Root, dir)); err == nil {
+			r, err := filepath.Rel(root, filepath.Join(real, rest))
+			if err != nil || r == "." || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+				return rel
+			}
+			return filepath.ToSlash(r)
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = filepath.Dir(dir)
+	}
+	return rel
+}
+
+// GitPath is the inverse of AitkRel: aitk's name for a file (docs/ai/tasks/T-1.md) as the path
+// git tracks it under, for git commands that take a path (git show HEAD:<path>, git log).
+func (p *Project) GitPath(rel string) string {
+	for _, dir := range []string{DocsAI, ADRDir} {
+		if g := p.GitRel(dir); g != dir {
+			if rel == dir {
+				return g
+			}
+			if rest, ok := strings.CutPrefix(rel, dir+"/"); ok {
+				return g + "/" + rest
+			}
+		}
+	}
+	return rel
+}
+
+// AitkRel maps a path as git reports it back to aitk's own name for it: with docs ->
+// documentation, documentation/ai/tasks/T-1.md is docs/ai/tasks/T-1.md. Other paths are
+// returned unchanged.
+func (p *Project) AitkRel(gitPath string) string {
+	for _, dir := range []string{DocsAI, ADRDir} {
+		if g := p.GitRel(dir); g != dir {
+			if gitPath == g {
+				return dir
+			}
+			if rest, ok := strings.CutPrefix(gitPath, g+"/"); ok {
+				return dir + "/" + rest
+			}
+		}
+	}
+	return gitPath
 }
 
 // LocalStateDir is the in-tree fallback for aitk's private state, used when the git

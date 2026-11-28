@@ -212,7 +212,7 @@ func (a *app) root() *cobra.Command {
 	root.PersistentFlags().StringVarP(&a.dir, "path", "C", "", "run as if started in this directory")
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.AddCommand(a.initCmd(), a.migrateCmd(), a.doctorCmd(), a.briefCmd(), a.taskCmd(), a.checkCmd(), a.closeCmd(),
-		a.reviewCmd(), a.knowledgeCmd(), a.adrCmd(), a.versionCmd(), a.mcpCmd(), a.adaptersCmd(), a.hooksCmd(), a.hookCmd(), a.ciCmd(), a.workCmd(), a.switchCmd(), a.reportCmd(), a.logCmd(), a.pluginCmd(), a.importCmd(), a.deployCmd(), a.uatCmd(), a.securityCmd(), a.auditCmd(), a.releaseCmd(), a.goalCmd(), a.runCmd(), a.impactCmd(), a.setupCmd(), a.promptCmd(), a.standardsCmd(), a.debtCmd())
+		a.reviewCmd(), a.knowledgeCmd(), a.adrCmd(), a.versionCmd(), a.mcpCmd(), a.adaptersCmd(), a.hooksCmd(), a.hookCmd(), a.ciCmd(), a.workCmd(), a.switchCmd(), a.reportCmd(), a.logCmd(), a.pluginCmd(), a.importCmd(), a.deployCmd(), a.uatCmd(), a.securityCmd(), a.auditCmd(), a.releaseCmd(), a.goalCmd(), a.runCmd(), a.impactCmd(), a.setupCmd(), a.promptCmd(), a.standardsCmd(), a.debtCmd(), a.slopCmd())
 	a.groupsAnswer(root)
 	// Under --json, help is an envelope too (stdout must hold exactly one JSON object).
 	defHelp := root.HelpFunc()
@@ -261,11 +261,12 @@ func (a *app) groupsAnswer(c *cobra.Command) {
 
 func (a *app) initCmd() *cobra.Command {
 	var name, check string
-	var dry bool
-	c := &cobra.Command{Use: "init", Short: "Create aitk.toml, the AGENTS.md block, ai-state.json, and docs/ai/ (idempotent)", Args: cobra.NoArgs}
+	var dry, noAdapters bool
+	c := &cobra.Command{Use: "init", Short: "Create aitk.toml, the AGENTS.md block, ai-state.json, docs/ai/, and the project files for detected AI tools (idempotent)", Args: cobra.NoArgs}
 	c.Flags().StringVar(&name, "name", "", "project name (default: directory name)")
 	c.Flags().StringVar(&check, "check", "", "check command, e.g. \"make test\" (default: detected)")
 	c.Flags().BoolVar(&dry, "dry-run", false, "show what would be created")
+	c.Flags().BoolVar(&noAdapters, "no-adapters", false, "skip the project files for AI tools (aitk adapters sync does it later)")
 	c.RunE = a.wrap(func(*cobra.Command, []string) (*result, error) {
 		dir := a.dir
 		if dir == "" {
@@ -294,7 +295,28 @@ func (a *app) initCmd() *cobra.Command {
 		} else {
 			b.WriteString("check: " + r.Check + "\n")
 		}
-		b.WriteString("next: aitk adapters sync (project files for your AI tools), then aitk brief\n      once per machine: aitk setup (every AI tool recognises aitk projects on its own)")
+		// The project files for detected AI tools (instructions, MCP server, session hook) make
+		// every agent start from aitk brief without another step.
+		if !noAdapters {
+			if pr, err := project.Repo(dir); err == nil {
+				if cs, skipped, err := adapters.PlanSkipping(adapters.DefaultEnv(pr.Root), nil, false); err != nil {
+					warns = append(warns, "adapters: "+err.Error())
+				} else {
+					for _, sk := range skipped {
+						warns = append(warns, "adapters: skipped "+sk)
+					}
+					for _, ch := range cs {
+						fmt.Fprintf(&b, "adapter %-10s %s (%s)\n", ch.Tool, adapters.Diff(ch), ch.What)
+					}
+					if len(cs) > 0 && !dry {
+						if err := adapters.Apply(cs, filepath.Join(stateDir(), "backups")); err != nil {
+							warns = append(warns, "adapters: "+err.Error())
+						}
+					}
+				}
+			}
+		}
+		b.WriteString("next: aitk brief\n      once per machine: aitk setup (every AI tool recognises aitk projects on its own)")
 		return &result{data: r, human: b.String(), warnings: warns}, nil
 	})
 	return c
@@ -429,6 +451,11 @@ func (a *app) taskNew() *cobra.Command {
 		if in.Profile != "" && in.Profile != "lite" && in.Profile != "standard" && in.Profile != "strict" {
 			return nil, apperr.Usage("invalid --profile %q", in.Profile)
 		}
+		if start {
+			if err := ops.SwitchAllowed(p, ""); err != nil {
+				return nil, err
+			}
+		}
 		t, err := ops.TaskNew(p, in)
 		if err != nil {
 			return nil, err
@@ -453,6 +480,9 @@ func (a *app) taskStart() *cobra.Command {
 	c.RunE = a.wrap(func(_ *cobra.Command, args []string) (*result, error) {
 		p, err := a.openWrite()
 		if err != nil {
+			return nil, err
+		}
+		if err := ops.SwitchAllowed(p, args[0]); err != nil {
 			return nil, err
 		}
 		t, err := ops.TaskStart(p, args[0])
@@ -513,6 +543,9 @@ func (a *app) taskNext() *cobra.Command {
 		}
 		res := &result{data: nx}
 		if start && len(nx.Ready) > 0 {
+			if err := ops.SwitchAllowed(p, nx.Ready[0].ID); err != nil {
+				return nil, err
+			}
 			t, err := ops.TaskStart(p, nx.Ready[0].ID)
 			if err != nil {
 				return nil, err
@@ -795,7 +828,7 @@ func (a *app) closeCmd() *cobra.Command {
 }
 
 func (a *app) reviewCmd() *cobra.Command {
-	c := &cobra.Command{Use: "review", Short: "Record bug-hunt review passes (strict tasks)"}
+	c := &cobra.Command{Use: "review", Short: "Record review passes (standard and strict tasks; only strict with [quality] review = \"strict\")"}
 	var findings int
 	pass := &cobra.Command{Use: "pass [id]", Short: "Record one review pass on a task (default: the active task); a reviewer names the task instead of starting it", Args: cobra.MaximumNArgs(1)}
 	pass.Flags().IntVar(&findings, "findings", -1, "number of problems found in this pass (required)")

@@ -99,6 +99,7 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `aitk import spec-kit\|openspec [tasks.md…] [--dry-run]` | Checklist lines become tasks (`<FEATURE>-T001` keeps Spec Kit IDs). Spec Kit: `[P]` → tag `parallel`, other markers (`[US1]`) → tags; a task depends on the previous sequential task, and a sequential task on the parallel tasks before it; tasks link the feature's spec.md, plan.md, data-model.md, research.md, quickstart.md. Re-imports skip existing tasks, check off lines of done tasks (`synced`), and report lines checked only in the file (`checked_in_source_only`). `close` to done (and `uat accept`) checks off the task's line. |
 | `aitk standards [topic]` | List the development standards (built-in, embedded; a project file `docs/ai/standards/<topic>.md` replaces or adds a topic; invalid names are skipped with a warning), or print one topic's body. |
 | `aitk debt` | List `shortcut: <limit>, <when to upgrade>` comments (after a comment opener `//`, `#`, `--`, `/*`, `<!--`, `;`) in tracked and untracked files, excluding markdown, `docs/ai`, `vendor`, `node_modules`, with file and line. |
+| `aitk slop [path…] [--all]` | List AI-slop hits (filler phrases, assistant voice, emoji headings, comments that restate code, swallowed errors, placeholders) in the change, the given paths, or every tracked file; markdown and code files only; `aitk-slop: ignore` skips a line, `aitk-slop: ignore-file` a file. Advisory: never fails. |
 | `aitk prompt [name] [text…]` | List slash commands (built-ins and `docs/ai/commands/*.md`), or print one with `$ARGUMENTS` replaced by the text. |
 | `aitk plugin list` | Discovered `aitk-*` plugins, their hooks, and whether they are enabled. |
 | `aitk deploy [target]` | Run `deploy.targets.<target>` then `deploy.post_check`; without a target, list targets. |
@@ -113,6 +114,8 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `E_NO_ACTIVE_TASK` | 3 | Command needs an active task | `aitk task start <id>` |
 | `E_TASK_NOT_FOUND` | 2 | Unknown task ID | `aitk task list` |
 | `E_TASK_CLAIMED` | 4 | Claimed by another session | `aitk task list` or wait for expiry |
+| `E_RUN_SCOPE` | 3 | Inside `aitk run`, the agent tried to start or open a task other than its own (`task start`, `task new --start`, `task next --start`, `aitk work`) | work on `$AITK_RUN_TASK` only; `aitk run` picks the next task |
+| `E_TASK_ACTIVE` | 3 | Starting another task while this worktree's active task still needs its agent: any status but done, blocked, or cancelled, except an in_review task that only waits for another tool's pass or a person's acceptance (`quality.one_task`) | finish it (review until 0, then `aitk close`) or `aitk task block <id> --reason "…"` |
 | `E_LOCKED` | 4 | Another aitk process holds the lock | retry |
 | `E_DOD_SECURITY` | 3 | Strict task without a verified OWASP ASVS checklist | `aitk security checklist <id>` |
 | `E_DOD_AUDIT` | 3 | Security audit missing, failing, or stale | `aitk audit` |

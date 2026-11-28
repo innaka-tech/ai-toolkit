@@ -320,7 +320,7 @@ aitk import superpowers [path ...] [flags]
 
 ## `aitk init`
 
-Create aitk.toml, the AGENTS.md block, ai-state.json, and docs/ai/ (idempotent)
+Create aitk.toml, the AGENTS.md block, ai-state.json, docs/ai/, and the project files for detected AI tools (idempotent)
 
 ```
 aitk init [flags]
@@ -330,6 +330,7 @@ aitk init [flags]
       --check string   check command, e.g. "make test" (default: detected)
       --dry-run        show what would be created
       --name string    project name (default: directory name)
+      --no-adapters    skip the project files for AI tools (aitk adapters sync does it later)
 ```
 
 ## `aitk knowledge`
@@ -477,7 +478,7 @@ aitk report [flags]
 
 ## `aitk review`
 
-Record bug-hunt review passes (strict tasks)
+Record review passes (standard and strict tasks; only strict with [quality] review = "strict")
 
 ```
 aitk review
@@ -543,6 +544,18 @@ aitk setup [flags]
       --dry-run            show what would change
       --remove             remove aitk from the tools' user-level config
       --tool stringArray   only this tool (repeatable)
+```
+
+## `aitk slop`
+
+Find AI-slop in the change: filler phrases, emoji headings, comments that restate code, swallowed errors, placeholders
+
+```
+aitk slop [path…] [flags]
+```
+
+```
+      --all   scan every tracked file, not only the change
 ```
 
 ## `aitk standards`

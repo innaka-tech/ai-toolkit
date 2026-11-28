@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -33,7 +34,38 @@ func Managed(rel string) bool {
 			return true
 		}
 	}
+	return adapterFile(rel)
+}
+
+// adapterFiles and adapterPrefixes are what aitk adapters sync writes for AI tools: aitk's own
+// rules, prompts and skills, and the tool settings it registers the MCP server and session hook
+// in. Tool configuration, not project code.
+var adapterFiles = map[string]bool{
+	".mcp.json": true, ".claude/settings.json": true, ".gemini/settings.json": true, ".qwen/settings.json": true,
+	".cursor/mcp.json": true, ".kiro/settings/mcp.json": true, ".roo/mcp.json": true, ".vscode/mcp.json": true,
+	"opencode.json": true, ".aider.conf.yml": true, ".github/copilot-instructions.md": true, ".junie/guidelines.md": true,
+	".clinerules": true,
+}
+
+var adapterPrefixes = []string{".claude/skills/aitk/", ".clinerules/aitk", ".cursor/rules/aitk", ".github/prompts/aitk-",
+	".kiro/steering/aitk", ".roo/rules/aitk", ".windsurf/rules/aitk", ".windsurf/workflows/aitk-", ".opencode/command/aitk-"}
+
+func adapterFile(rel string) bool {
+	if adapterFiles[rel] {
+		return true
+	}
+	for _, p := range adapterPrefixes {
+		if strings.HasPrefix(rel, p) {
+			return true
+		}
+	}
 	return false
+}
+
+// ManagedIn is Managed for a path as git reports it: aitk's own directories may sit behind a
+// symlink inside the repository (docs -> documentation), where git names the target's path.
+func ManagedIn(p *project.Project, rel string) bool {
+	return Managed(rel) || Managed(p.AitkRel(rel))
 }
 
 // Change is a changed file with its line count. From is the old path of a rename.
@@ -85,7 +117,7 @@ func DiffSince(p *project.Project, base string) []Change {
 	}
 	var out []Change
 	for path, c := range byPath {
-		if !Managed(path) || c.From != "" && !Managed(c.From) {
+		if !ManagedIn(p, path) || c.From != "" && !ManagedIn(p, c.From) {
 			out = append(out, *c)
 		}
 	}
@@ -295,11 +327,33 @@ func treeFingerprint(p *project.Project) string {
 		return ""
 	}
 	args := []string{"rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"}
-	for _, f := range []string{project.StateFile, project.ConfigFile, project.AgentsFile, "CLAUDE.md", ".gitattributes", project.DocsAI, project.ADRDir, project.LocalStateDir} {
-		args = append(args, f)
+	// Files at the root are named as they are (git tracks a symlinked CLAUDE.md as the link
+	// itself); aitk's directories by the path git tracks them under, also behind an in-repo
+	// symlink, plus their own name when no parent is a link (a link at docs/ai is a blob there).
+	args = append(args, project.StateFile, project.ConfigFile, project.AgentsFile, "CLAUDE.md", ".gitattributes")
+	for _, d := range []string{project.DocsAI, project.ADRDir, project.LocalStateDir} {
+		g := p.GitRel(d)
+		args = append(args, g)
+		if parent := path.Dir(d); g != d && (parent == "." || p.GitRel(parent) == parent) {
+			args = append(args, d)
+		}
 	}
 	if _, err := run(args...); err != nil {
 		return ""
+	}
+	// The AI tools' files aitk adapters writes are not code either.
+	if listed, err := run("ls-files", "-z"); err == nil {
+		var tools []string
+		for _, rel := range strings.Split(listed, "\x00") {
+			if adapterFile(rel) {
+				tools = append(tools, rel)
+			}
+		}
+		if len(tools) > 0 {
+			if _, err := run(append([]string{"rm", "-q", "--cached", "--ignore-unmatch", "--"}, tools...)...); err != nil {
+				return ""
+			}
+		}
 	}
 	tree, err := run("write-tree")
 	if err != nil || tree == "" {
@@ -328,7 +382,7 @@ func bigUntracked(p *project.Project, limit int64) []bigFile {
 	out, _ := gitx.RunRaw(p.Root, "ls-files", "-z", "--others", "--exclude-standard")
 	var big []bigFile
 	for _, rel := range strings.Split(string(out), "\x00") {
-		if rel == "" || Managed(rel) {
+		if rel == "" || ManagedIn(p, rel) {
 			continue
 		}
 		if info, err := os.Lstat(p.Path(rel)); err == nil && info.Mode().IsRegular() && info.Size() > limit {
@@ -346,7 +400,7 @@ func statusFingerprint(p *project.Project) string {
 	var paths []string
 	for _, rec := range strings.Split(string(out), "\x00") {
 		if len(rec) > 3 {
-			if rel := rec[3:]; !Managed(rel) {
+			if rel := rec[3:]; !ManagedIn(p, rel) {
 				paths = append(paths, rel)
 			}
 		}
