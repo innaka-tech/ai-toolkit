@@ -176,7 +176,8 @@ func grepMatches(p *project.Project, words bool, patterns []string) map[string][
 	for _, pt := range patterns {
 		args = append(args, "-e", pt)
 	}
-	args = append(args, "--", ".", ":(exclude)docs/ai", ":(exclude)vendor", ":(exclude)node_modules")
+	args = append(args, "--", ".", ":(exclude)vendor", ":(exclude)node_modules")
+	args = append(args, aitkExcludes(p)...)
 	out, _ := gitx.RunRaw(p.Root, args...)
 	seen := map[string]bool{}
 	for _, line := range strings.Split(string(out), "\n") {

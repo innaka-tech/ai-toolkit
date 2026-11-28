@@ -22,8 +22,8 @@ var shortcutRE = regexp.MustCompile(`(?:^|\s)(?://|#|--|/\*|<!--|;)\s*shortcut:\
 
 // Debt lists the shortcut comments in tracked and untracked (not ignored) files.
 func Debt(p *project.Project) []Shortcut {
-	out, _ := gitx.RunRaw(p.Root, "grep", "--untracked", "--full-name", "-I", "-n", "-z", "-i", "-e", "shortcut:",
-		"--", ".", ":(exclude)*.md", ":(exclude)docs/ai", ":(exclude)vendor", ":(exclude)node_modules")
+	out, _ := gitx.RunRaw(p.Root, append([]string{"grep", "--untracked", "--full-name", "-I", "-n", "-z", "-i", "-e", "shortcut:",
+		"--", ".", ":(exclude)*.md", ":(exclude)vendor", ":(exclude)node_modules"}, aitkExcludes(p)...)...)
 	var res []Shortcut
 	for _, rec := range strings.Split(string(out), "\n") {
 		parts := strings.SplitN(rec, "\x00", 3)
@@ -38,4 +38,14 @@ func Debt(p *project.Project) []Shortcut {
 		res = append(res, Shortcut{File: parts[0], Line: n, Text: m[1]})
 	}
 	return res
+}
+
+// aitkExcludes are the pathspecs that leave aitk's own folder out of a git grep: docs/ai, and the
+// path git tracks it under when docs (or docs/ai) is a symlink inside the repository.
+func aitkExcludes(p *project.Project) []string {
+	out := []string{":(exclude)" + project.DocsAI}
+	if g := p.GitRel(project.DocsAI); g != project.DocsAI {
+		out = append(out, ":(exclude)"+g)
+	}
+	return out
 }

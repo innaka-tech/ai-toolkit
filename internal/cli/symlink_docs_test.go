@@ -126,3 +126,30 @@ func TestDocsSymlinkImpactImportAndRelease(t *testing.T) {
 		t.Fatal("release --tag must commit and tag with the changelog under the docs symlink")
 	}
 }
+
+// aitk debt and impact's reference search leave aitk's own folder out, also behind the link.
+func TestDebtAndImpactSkipAitkStateBehindADocsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := repo(t)
+	initRepo(t, dir)
+	write(t, dir, "widget.py", "x = 1\n")
+	write(t, dir, "app.py", "import widget\n")
+	run(t, dir, "git", "add", "-A")
+	run(t, dir, "git", "commit", "-qm", "chore: init")
+	run(t, dir, "sh", "-c", "mv docs documentation && ln -s documentation docs && git add -A && git commit -qm 'chore: move docs'")
+	write(t, dir, "docs/ai/notes.sh", "# shortcut: in aitk state\n")
+	write(t, dir, "docs/ai/notes/snippet.py", "import widget\n")
+	if items, _ := aitk(t, dir, "debt").env["data"].([]any); len(items) != 0 {
+		t.Fatalf("aitk debt must not list aitk's own files behind the link: %v", items)
+	}
+	write(t, dir, "widget.py", "x = 2\n")
+	for _, f := range data(aitk(t, dir, "impact"))["files"].([]any) {
+		for _, ref := range f.(map[string]any)["referenced_by"].([]any) {
+			if strings.Contains(ref.(string), "/ai/") {
+				t.Fatalf("impact must not count aitk's own files as references: %v", f)
+			}
+		}
+	}
+}

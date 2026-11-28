@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- In a repository whose `docs/` is a symlink, `aitk run`'s commit check compares other tasks' staged files with aitk's snapshot again (it looked them up by git's path and missed, so a file rewritten after the last restore could be committed), and `aitk debt` and `aitk impact` leave aitk's own folder out of their search there too.
+
 ## [2.11.0] - 2026-11-28
 
 Review until clean and one task at a time, on by default; a hardened `aitk run`; `aitk init` sets up your AI tools; repositories with a symlinked `docs/`.

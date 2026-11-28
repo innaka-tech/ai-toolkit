@@ -6,7 +6,7 @@ profile: standard
 tags:
   - bug
 created: "2026-11-26T15:46:59Z"
-updated: "2026-11-27T10:46:13Z"
+updated: "2026-11-28T14:40:13Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -18,6 +18,11 @@ review:
       by: claude-code
       at: "2026-11-27T10:46:13Z"
       findings: 1
+    - "n": 2
+      by: claude-code
+      at: "2026-11-28T14:40:13Z"
+      findings: 0
+      tree: a99c8aaa0d548e7ac070a064ba9dcc07582d5c1bd71daed04be09216a6aaa4ec
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
