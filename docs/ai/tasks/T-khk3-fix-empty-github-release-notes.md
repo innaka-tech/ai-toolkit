@@ -6,7 +6,7 @@ profile: strict
 tags:
   - bug
 created: "2026-11-26T15:46:59Z"
-updated: "2026-11-28T14:43:33Z"
+updated: "2026-11-28T14:49:19Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -101,9 +101,9 @@ evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 1578
+    duration_ms: 39994
     summary: |-
-      …/internal/conv	[no test files]
+      …kit/v2/internal/conv	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/doc	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/doctor	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/fsx	(cached)
@@ -113,10 +113,10 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.688s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	(cached)
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	0.441s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.519s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
@@ -132,8 +132,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-11-28T14:43:24Z"
-    tree: 214f30565d1203f0830c4bf7e074f1e7ee9ba1ff776fe95e3327d4eab8cc5388
+    at: "2026-11-28T14:49:19Z"
+    tree: 9b53c517462895ecc70118fa1f389ceb41ed56f1476f6b7bebbffab7df6fc503
   commits:
     - 0221cc0
     - 0746fc6

@@ -67,3 +67,53 @@ func TestVerifyStagedChecksGuardedFilesBehindADocsSymlink(t *testing.T) {
 		t.Fatalf("a guarded file staged unlike its snapshot must stop the commit behind a docs symlink, got %v", err)
 	}
 }
+
+// An included git config stored by its real path under the link target is guarded under that
+// path (as git reports it), and still checked against the snapshot.
+func TestVerifyStagedChecksAnIncludedConfigBehindADocsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", args...)
+		c.Dir = dir
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("config", "user.email", "t@example.com")
+	git("config", "user.name", "t")
+	t.Setenv("AITK_TOOL", "claude-code")
+	if _, err := Init(dir, "x", "true", false); err != nil {
+		t.Fatal(err)
+	}
+	os.Rename(filepath.Join(dir, "docs"), filepath.Join(dir, "documentation"))
+	if err := os.Symlink("documentation", filepath.Join(dir, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	inc := filepath.Join(dir, "documentation", "ai", "gitinc")
+	os.WriteFile(inc, []byte("[core]\n\tautocrlf = false\n"), 0o644)
+	git("config", "include.path", "../documentation/ai/gitinc")
+	p, err := project.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := TaskNew(p, NewTaskInput{Title: "Mine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	git("add", "-A")
+	git("commit", "-qm", "chore: setup")
+	g := guardOf(p, mine, "custom")
+	if _, ok := g.files[inc]; !ok {
+		t.Fatalf("setup: the included config must be guarded under %s", inc)
+	}
+	os.WriteFile(inc, []byte("[core]\n\tautocrlf = true\n"), 0o644)
+	git("add", "-A")
+	if err := g.verifyStaged(p); err == nil || !strings.Contains(err.Error(), "differently") {
+		t.Fatalf("an included config staged unlike its snapshot must stop the commit, got %v", err)
+	}
+}

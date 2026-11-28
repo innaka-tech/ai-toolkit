@@ -4,7 +4,7 @@ title: Fix aitk close when docs/ is a symlink
 status: in_review
 profile: strict
 created: "2026-11-28T02:09:55Z"
-updated: "2026-11-28T14:40:13Z"
+updated: "2026-11-28T14:48:26Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -51,6 +51,11 @@ review:
       at: "2026-11-28T14:40:13Z"
       findings: 2
       tree: a99c8aaa0d548e7ac070a064ba9dcc07582d5c1bd71daed04be09216a6aaa4ec
+    - "n": 6
+      by: claude-code
+      at: "2026-11-28T14:48:26Z"
+      findings: 1
+      tree: 214f30565d1203f0830c4bf7e074f1e7ee9ba1ff776fe95e3327d4eab8cc5388
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...

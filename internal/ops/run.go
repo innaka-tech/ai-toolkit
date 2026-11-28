@@ -1163,10 +1163,15 @@ func (g *attemptGuard) verifyStaged(p *project.Project) error {
 		if _, seen := wants[rel]; seen || rel == "" {
 			continue
 		}
-		if strings.Contains(rel, "\n") && (strings.HasPrefix(p.AitkRel(rel), project.DocsAI+"/") || g.files[p.Path(p.AitkRel(rel))] != nil) {
+		if strings.Contains(rel, "\n") && (strings.HasPrefix(p.AitkRel(rel), project.DocsAI+"/") || g.files[p.Path(p.AitkRel(rel))] != nil || g.files[p.Path(rel)] != nil) {
 			return fmt.Errorf("a file name with a newline in aitk's state (%q); nothing committed", rel)
 		}
-		want, guarded := g.files[p.Path(p.AitkRel(rel))] // the snapshot is keyed by aitk's names, also behind a docs symlink
+		// Task files and aitk.toml are guarded under aitk's names (also behind a docs symlink);
+		// an included git config under git's path, as git reported it.
+		want, guarded := g.files[p.Path(p.AitkRel(rel))]
+		if !guarded {
+			want, guarded = g.files[p.Path(rel)]
+		}
 		if !guarded && (strings.HasPrefix(p.AitkRel(rel), project.DocsAI+"/") || rel == project.StateFile) {
 			// aitk's own files the guard does not snapshot (the agent's task, new tasks,
 			// handoffs): what git stores must still be exactly what aitk read and verified.
