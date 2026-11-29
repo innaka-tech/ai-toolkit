@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.11.1] - 2026-11-29
+
+Fixes from the post-release review of the `docs/` symlink support; README covers v2.11.
+
+### Changed
+- README (Indonesian and English) covers review until clean, one task at a time, the `aitk run` guard and its limits, `aitk init` setting up AI tools, and how to set caveman and the lean character for a session, a person, or a project.
+
 ### Fixed
 - In a repository whose `docs/` is a symlink, `aitk run`'s commit check compares other tasks' staged files with aitk's snapshot again (it looked them up by git's path and missed, so a file rewritten after the last restore could be committed), and `aitk debt` and `aitk impact` leave aitk's own folder out of their search there too.
 
