@@ -108,6 +108,7 @@ func TestVerifyStagedChecksAnIncludedConfigBehindADocsSymlink(t *testing.T) {
 	git("add", "-A")
 	git("commit", "-qm", "chore: setup")
 	g := guardOf(p, mine, "custom")
+	inc = filepath.Join(p.Root, "documentation", "ai", "gitinc") // as aitk names it (on macOS /var is /private/var)
 	if _, ok := g.files[inc]; !ok {
 		t.Fatalf("setup: the included config must be guarded under %s", inc)
 	}
