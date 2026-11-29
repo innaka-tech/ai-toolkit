@@ -20,6 +20,7 @@ Lalu cukup minta pekerjaannya ke agen ("tambahkan export CSV"). Agen membaca bri
 |---|---|
 | Agen tidak lupa antar sesi | `aitk brief`: satu ringkasan terbatas (≤ 4k token) berisi task aktif, handoff terakhir, konvensi, dan knowledge yang relevan |
 | "Selesai" benar-benar selesai | `aitk close` menolak sampai check lolos di kode terakhir dan semua acceptance criteria terpenuhi |
+| Review sampai 0, baru pindah task | Task tertahan di `in_review` sampai satu review pass menemukan 0 temuan, dan agen tidak bisa memulai task lain sebelum yang aktif selesai (aktif secara default) |
 | Perbaikan tidak merusak bagian lain | Bug fix wajib punya test regresi; `aitk impact` menunjukkan kode yang terdampak dan yang belum tercakup test |
 | Standar development yang sama di semua proyek | `aitk standards`: 14 standar bawaan, bisa ditimpa per proyek |
 | Peran SDLC seperti tim sungguhan | Persona PM, analyst, architect, DBA, UX, QA, security, DevOps, auditor, writer, dan team lead |
@@ -29,7 +30,8 @@ Lalu cukup minta pekerjaannya ke agen ("tambahkan export CSV"). Agen membaca bri
 | Otomatis tanpa slash command | `[assistant]` di `aitk.toml`: karakter, gaya bicara, dan persona dipilih sendiri di setiap sesi |
 | Agen paralel tidak bentrok | Klaim task, satu worktree dan branch per task |
 | Aturan tidak dilewati | Gate berjalan di git hooks, CI, server MCP, dan `aitk run`, bukan di prompt |
-| Semua tool dikonfigurasi sekaligus | `aitk setup` dan `aitk adapters sync` |
+| Autopilot yang tidak bisa memalsukan hasil | `aitk run` mengembalikan apa pun yang diubah agen di luar task-nya, memeriksa isi setiap commit, dan berhenti kalau ada yang tidak bisa dipulihkan |
+| Semua tool dikonfigurasi sekaligus | `aitk init` langsung memasang file untuk AI tool yang terdeteksi; `aitk setup` sekali per mesin; `aitk adapters sync` setelah memasang tool baru |
 
 ## Cara kerja
 
@@ -99,6 +101,16 @@ Semua perintah terpasang native di Claude Code, Codex, OpenCode, Gemini CLI, Qwe
 - **Karakter lean senior engineer** (diadaptasi dari [Ponytail](https://github.com/DietrichGebert/ponytail), MIT): perubahan terkecil yang benar-benar berfungsi, tidak pernah memangkas validasi, error handling, keamanan, atau aksesibilitas, dan setiap jawaban ditutup dengan **Skipped:** dan **Risk:**. Mode: `lite`, `full`, `ultra`, `off` (`/aitk-lean`).
 - **Caveman**: jawaban singkat dan hemat token (`/aitk-caveman lite|full|off`). Kode, perintah, path, error, peringatan, pertanyaan untuk Anda, dan baris Skipped/Risk tidak pernah dipotong.
 
+Keduanya bisa diatur di tiga tingkat; yang lebih spesifik menang:
+
+| Untuk | Caranya | Contoh |
+|---|---|---|
+| Sesi chat ini saja | slash command di chat; berlaku sampai diganti, `off`, atau "normal mode" | `/aitk-caveman full`, `/aitk-lean ultra` |
+| Anda saja, semua proyek | variabel environment | `export AITK_TALK=caveman AITK_CHARACTER=ultra` di `~/.zshrc` |
+| Seluruh tim di proyek ini | `[assistant]` di `aitk.toml` (lihat di bawah) | `talk = "caveman"` |
+
+Mode karakter: `lite` mengerjakan yang diminta lalu menyebut opsi yang lebih kecil dalam satu baris; `full` (default) langsung mengerjakan perubahan terkecil yang benar-benar berfungsi; `ultra` mempertanyakan permintaan dulu sebelum mengerjakan; `off` tanpa aturan karakter. Mode bicara: `normal` (default), `lite` (kalimat ringkas), `caveman` (singkat dan blak-blakan). Keduanya instruksi untuk model, bukan gate: seberapa patuh agen bergantung pada modelnya.
+
 ### Anti-slop
 
 `aitk slop` memindai perubahan (atau `--all` untuk seluruh repo) dan melaporkan file:baris untuk: frasa klise (seamless, cutting-edge, delve), gaya chatbot ("Certainly!"), emoji di heading, komentar yang cuma mengulang kode, error yang ditelan (`catch {}`, `except: pass`), dan placeholder (lorem ipsum, `TODO: implement`). Hasilnya laporan, bukan gate; baris yang disengaja ditandai `aitk-slop: ignore`. `/aitk-deslop fix` membersihkan sisanya tanpa membuang validasi, error handling, atau keamanan.
@@ -113,6 +125,10 @@ Setiap agen selalu mulai dari `aitk brief`, jadi apa pun yang ada di brief berla
 character = "full"    # lite | full | ultra | off
 talk = "normal"       # normal | lite | caveman
 auto_persona = true   # brief memilih persona dan standar yang dibutuhkan task
+
+[quality]
+review = "standard"   # standard (default): review sampai 0 | strict: hanya task strict | off
+one_task = true       # satu task sekaligus per worktree (default)
 ```
 
 | Sinyal | Persona yang dijalankan sebelum close |
@@ -188,6 +204,8 @@ aitk run --agent claude-code --commit --max-tasks 5
 
 `aitk run` mengerjakan task yang siap satu per satu dengan agen headless: `claude-code`, `codex`, `opencode`, `gemini-cli`, atau perintah apa pun (`--cmd`). aitk tidak menerima begitu saja klaim agen bahwa task selesai. aitk memulihkan apa yang tidak boleh diubah agen sendiri (penerimaan user, review, profil risiko, tag, kriteria), menjalankan check dan audit yang diwajibkan sendiri, lalu menerapkan Definition of Done. Pekerjaan yang butuh manusia menunggu; pekerjaan yang belum selesai diserahkan sebagai blocked dengan handoff (dan, dengan `--commit`, di-stash); run berhenti saat macet. Lihat [seberapa jauh verifikasinya](docs/how-to/autopilot.md#how-far-the-verification-goes).
 
+Selama satu attempt, aitk menjaga `aitk.toml`, file task lain, field yang menentukan gate task itu sendiri (profil, reviewer, UAT, `base`), dan konfigurasi git yang dibaca perintah git aitk. Yang diubah agen dikembalikan dan disebut di catatan task. Commit dibuat tanpa hook repository, index dibangun ulang dari `HEAD`, dan isi setiap file state aitk dicek sebelum di-commit. Apa pun yang tidak bisa dipulihkan menghentikan run. `aitk run` bukan sandbox: jalankan agen yang tidak Anda percaya di container atau VM, dan review commit-nya seperti commit kontributor lain.
+
 ## Lebih dari daftar task
 
 - **Bug hunting**: `aitk audit` menjalankan scanner dependensi (osv-scanner, terpasang bersama aitk), static analysis, dan scan secret; `aitk audit --tasks` mengubah temuan menjadi task perbaikan, satu per paket rentan beserta versi yang memperbaikinya.
@@ -227,7 +245,7 @@ v2 adalah penulisan ulang toolkit bash v1 (masih tersedia di tag [`v1.0.0`](http
 
 - **Migrasi v2**: divalidasi pada 24 proyek v1 sungguhan. Semua termigrasi tanpa kehilangan data, `aitk doctor` melaporkan nol error, dan setiap brief muat dalam 4k token dan tampil dalam sekitar 100 ms.
 - **Run otonom**: divalidasi langsung dengan Claude Code dan Codex, yang menyelesaikan task sungguhan lewat `aitk run`, termasuk bug fix dengan test regresi.
-- **Review**: fitur otonom melewati tiga putaran review independen ditambah pass oleh Codex dan OpenCode.
+- **Review**: fitur otonom melewati tiga putaran review independen ditambah pass oleh Codex dan OpenCode. Di v2.11, review sampai 0 melewati 27 putaran review independen sampai nol temuan, dan pengamanan `aitk run` melewati sembilan putaran security review; setiap perbaikan punya test regresi yang gagal tanpa perbaikannya.
 - **CI**: seluruh test suite berjalan dengan race detector di Linux, macOS, dan Windows.
 - **Dogfooding**: aitk dikembangkan dengan aitk.
 

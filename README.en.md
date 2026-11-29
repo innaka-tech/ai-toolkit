@@ -21,10 +21,12 @@ Then just ask your agent for the work ("add a CSV export"). It reads the brief, 
 | Agents forget between sessions | Every session re-explains the project; switching tools starts from zero | `aitk brief`: one bounded summary (≤ 4k tokens by default) of the active task, last handoff, conventions, and relevant knowledge |
 | Memory files rot | Notes grow without bound (we measured 180k tokens of "context" in one real project) | Knowledge is filed by topic, deduplicated, archived, and ranked by the files you are touching |
 | "Done" isn't done | The agent says it's finished; tests are red, criteria unmet | `aitk close` refuses until the check passes on the current code and every acceptance criterion is satisfied |
+| Review findings get left behind | The agent reviews once, notes problems, and moves on | Review until clean (on by default): a task waits in `in_review` until a review pass finds 0, and the agent cannot start another task until its active one is finished |
 | Fixes break other things | A fix ships without a test; the bug returns, or something that depended on the code breaks | Bug fixes need a regression test; `aitk impact` shows what references the changed code and what no test covers |
 | Parallel agents collide | Two agents edit the same task or files | Task claims, one worktree and branch per task, merge rules that keep parallel branches conflict-free |
 | Rules in prompts get skipped | Long instructions are ignored on small tasks | Gates run in git hooks, CI, the MCP server, and `aitk run`, not in the prompt |
-| Every tool is configured differently | Instructions, MCP, and hooks set up by hand per tool | `aitk setup` and `aitk adapters sync` configure every tool at once |
+| Autopilot agents grade their own work | An unattended agent edits its task file, other tasks, or the config to get "done" | `aitk run` restores what the agent changed outside its task, checks every commit's content, and stops when it cannot restore something |
+| Every tool is configured differently | Instructions, MCP, and hooks set up by hand per tool | `aitk init` sets up the AI tools it detects; `aitk setup` once per machine; `aitk adapters sync` after installing another tool |
 
 ## How agents know what to do
 
@@ -69,6 +71,8 @@ Besides working on their own, agents take commands. `aitk setup` and `aitk adapt
 **SDLC personas**: `/aitk-team` (routes a request to the right phase and persona), `/aitk-pm`, `/aitk-analyst`, `/aitk-architect`, `/aitk-dba`, `/aitk-ux`, `/aitk-qa`, `/aitk-security`, `/aitk-devops`, `/aitk-auditor`, `/aitk-writer`, `/aitk-creative` (options that differ in kind, scored, proved with a spike), `/aitk-deslop` (removes AI-slop). Auditing personas take a trailing `fix` and correct what they find instead of only reporting it. All of them work in one character, a lean senior engineer (`/aitk-lean lite|full|ultra`, adapted from Ponytail; `/aitk-caveman` for short, blunt replies): the smallest change that fully works, never cutting validation, error handling, or security, and every reply ending with what was skipped and the risk.
 
 **Standards built in**: `aitk standards` serves 14 development standards to every project and every agent (character, SDLC with Definition of Ready/Done, engineering, testing, security on OWASP/ASVS, API, database, operations and DR, git, review and finding format, documentation, AI agents, UX/WCAG, anti-slop). `aitk slop` lists generic AI output in the change (filler phrases, comments that restate code, swallowed errors, placeholders). A project overrides or extends any topic with `docs/ai/standards/<topic>.md`. `aitk debt` lists the `shortcut:` comments that record deliberate limits. See [standards](docs/how-to/standards.md).
+
+**Character and talk, three ways**: for the rest of a chat session, type `/aitk-lean ultra` or `/aitk-caveman full` (it lasts until you change it, type `off`, or say "normal mode"); for yourself in every project, `export AITK_CHARACTER=ultra AITK_TALK=caveman`; for the whole team in one project, `[assistant]` in `aitk.toml`. Character modes: `lite` builds what you asked and names the smaller option in one line, `full` (default) does the smallest change that fully works, `ultra` challenges the request first, `off` drops the rules. Talk modes: `normal` (default), `lite` (terse), `caveman` (short and blunt); code, commands, errors, questions for you, and the Skipped/Risk lines are never shortened. They are instructions to the model, not gates.
 
 **Automatic**: `[assistant]` in `aitk.toml` sets the character (`lite|full|ultra|off`) and reply style (`normal|lite|caveman`) for every agent session, and the brief picks the personas a task needs (migrations → `aitk-dba`, UI → `aitk-ux`, CI/Docker → `aitk-devops`, bug → `aitk-fix`, strict → `aitk-security`, code without tests → `aitk-qa`) and tells the agent to run them before close. See [automatic assistant](docs/how-to/assistant.md).
 
@@ -116,6 +120,8 @@ aitk run --agent claude-code --commit --max-tasks 5
 
 `aitk run` works through the ready tasks one at a time with a headless agent: `claude-code`, `codex`, `opencode`, `gemini-cli`, or any command (`--cmd`). aitk does not take the agent's word that a task is done. It restores what an agent must not change for itself (user acceptance, reviews, risk profile, tags, criteria), runs the check and any required audit itself, and applies the Definition of Done. Work that needs a person waits for them; unfinished work is handed over as blocked with a handoff (and, with `--commit`, stashed); the run stops when it gets stuck. See [how far the verification goes](docs/how-to/autopilot.md#how-far-the-verification-goes).
 
+During an attempt aitk guards `aitk.toml`, other tasks' files, the fields that set the task's own gates (profile, reviewers, UAT, `base`), and the git configuration its own git commands read. Whatever the agent changed is put back and named in the task's note. Commits skip the repository's hooks, rebuild the index from `HEAD`, and check the content of every aitk state file before committing; anything aitk cannot restore stops the run. `aitk run` is not a sandbox: run agents you do not trust in a container or VM, and review their commits like any contributor's.
+
 ## More than a task list
 
 - **Bug hunting**: `aitk audit` runs dependency scanners (osv-scanner, installed with aitk), static analysis, and a secret scan; `aitk audit --tasks` turns the findings into fix tasks, one per vulnerable package with the version that fixes it.
@@ -153,7 +159,7 @@ v2 is a rewrite of the v1 bash toolkit (still available at tag [`v1.0.0`](https:
 
 - **v2 migration**: validated on 24 real v1 projects. All migrate losslessly, `aitk doctor` reports zero errors, and every brief fits in 4k tokens and renders in about 100 ms.
 - **Autonomous runs**: validated live with Claude Code and Codex, which finished real tasks through `aitk run`, including bug fixes with regression tests.
-- **Reviews**: the autonomous features went through three independent review rounds plus passes by Codex and OpenCode.
+- **Reviews**: the autonomous features went through three independent review rounds plus passes by Codex and OpenCode. In v2.11, review until clean went through 27 independent review rounds to zero findings, and the `aitk run` guard through nine security review rounds; every fix has a regression test that fails without it.
 - **CI**: the full test suite runs with the race detector on Linux, macOS, and Windows.
 - **Dogfooding**: aitk is developed with aitk.
 
