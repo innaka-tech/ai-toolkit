@@ -108,9 +108,12 @@ func New(root, version string, exec Exec) *mcp.Server {
 			a = opt(a, "--status", in.Status)
 			return a
 		})
-	add(s, h, "review_pass", "Record one review pass on a task: strict tasks need two (the last with 0 findings, one clean (0 findings) by another tool); with [quality] review = standard, standard tasks need a last pass with 0 findings on the current code. Reviewers give id instead of starting the task.",
+	add(s, h, "review_pass", "Record one review pass on a task: strict tasks need two (the last with 0 findings, one clean (0 findings) by another tool, or with independent=true by a fresh session where [quality] independent_review = fresh-session); with [quality] review = standard, standard tasks need a last pass with 0 findings on the current code. Reviewers give id instead of starting the task.",
 		func(in reviewIn) []string {
 			a := []string{"review", "pass", "--findings", strconv.Itoa(in.Findings)}
+			if in.Independent {
+				a = append(a, "--independent")
+			}
 			if in.ID != "" {
 				a = append(a, "--", in.ID)
 			}
@@ -557,6 +560,8 @@ type closeIn struct {
 type reviewIn struct {
 	Findings int    `json:"findings" jsonschema:"problems found in this pass (0 if none)"`
 	ID       string `json:"id,omitempty" jsonschema:"task to record the pass on (default: the active task); reviewers should give it"`
+	// Independent: only a fresh session that did not write the code; counts only with [quality] independent_review = "fresh-session".
+	Independent bool `json:"independent,omitempty" jsonschema:"the pass came from a fresh session (clean context) that did not write the code"`
 }
 type searchIn struct {
 	Query string `json:"query" jsonschema:"what to look for"`

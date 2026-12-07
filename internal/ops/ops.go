@@ -698,7 +698,7 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 			switch {
 			case prof == "strict" && p.Config.ReviewLoop() && (t.Review == nil || len(t.Review.Passes) == 0 || t.Review.Passes[len(t.Review.Passes)-1].Findings > 0):
 				res.Notes = append(res.Notes, "strict task: first review your own change until a pass finds 0 (aitk review pass "+t.ID+" --findings N) and close again; then another tool records the independent pass")
-			case prof == "strict" && !reviewDone(t):
+			case prof == "strict" && !reviewDone(p, t):
 				res.Notes = append(res.Notes, "strict task needs ≥2 review passes (last with 0 findings, one clean (0 findings) by a tool that did not work on it) before it can be done: aitk review pass --findings N")
 			case !reviewSatisfied(p, t, prof):
 				res.Notes = append(res.Notes, "review until clean: review the change, record aitk review pass "+t.ID+" --findings N, fix what it found, and repeat until a pass finds 0; then run aitk close again")
@@ -803,7 +803,7 @@ func dod(p *project.Project, t *task.Task, prof string, in CloseInput) (string, 
 // (reviewDone); other required profiles need at least one pass and the last one with 0 findings.
 func reviewSatisfied(p *project.Project, t *task.Task, prof string) bool {
 	if prof == "strict" {
-		return reviewDone(t)
+		return reviewDone(p, t)
 	}
 	if !p.Config.ReviewRequired(prof) {
 		// A lite close stays quick, but once the loop has started its findings must reach 0:
@@ -921,7 +921,7 @@ func closingSince(p *project.Project, id, at string) *handoff.Handoff {
 
 // reviewDone: ≥2 passes, the last with 0 findings, and at least one clean pass by a tool that
 // did not work on the task (workers, the creator, and the tool closing it).
-func reviewDone(t *task.Task) bool {
+func reviewDone(p *project.Project, t *task.Task) bool {
 	if t.Review == nil || len(t.Review.Passes) < 2 || t.Review.Passes[len(t.Review.Passes)-1].Findings != 0 {
 		return false
 	}
@@ -938,6 +938,9 @@ func reviewDone(t *task.Task) bool {
 		if pass.By != "" && pass.By != "unknown" && !implementers[pass.By] && pass.Findings == 0 {
 			return true
 		}
+		if pass.Independent && pass.Findings == 0 && p.Config.SameToolIndependent() {
+			return true
+		}
 	}
 	return false
 }
@@ -945,7 +948,7 @@ func reviewDone(t *task.Task) bool {
 // ReviewPass records a bug-hunt pass on the active task.
 // With id, a reviewer records the pass without starting the task (starting it would make the
 // reviewer one of its workers, and the review would no longer count as independent).
-func ReviewPass(p *project.Project, id string, findings int) (*task.Task, error) {
+func ReviewPass(p *project.Project, id string, findings int, independent bool) (*task.Task, error) {
 	var t *task.Task
 	err := WithLock(p, func() error {
 		if id == "" {
@@ -961,10 +964,16 @@ func ReviewPass(p *project.Project, id string, findings int) (*task.Task, error)
 		if t, err = task.Find(p, id); err != nil {
 			return apperr.TaskNotFound(id)
 		}
+		if independent && os.Getenv(RunEnv) != "" {
+			// inside aitk run the agent reviews its own attempt: it cannot declare that review independent
+			return apperr.New("E_USAGE", apperr.ExitUsage, "aitk review pass "+id+" --findings N", "--independent is not allowed inside aitk run")
+		}
 		if t.Review == nil {
 			t.Review = &task.Review{}
 		}
-		t.Review.Passes = append(t.Review.Passes, task.Pass{N: len(t.Review.Passes) + 1, By: Tool(), At: task.Now(), Findings: findings, Tree: profile.Fingerprint(p)})
+		t.Review.Passes = append(t.Review.Passes, task.Pass{N: len(t.Review.Passes) + 1, By: Tool(), At: task.Now(), Findings: findings, Tree: profile.Fingerprint(p),
+			// Marked only where the project allows it, so task files stay readable by older aitk otherwise.
+			Independent: independent && p.Config.SameToolIndependent()})
 		if t.Status == task.Implemented || t.Status == task.InProgress {
 			t.Status = task.InReview
 		}
@@ -990,7 +999,11 @@ func evidenceText(t *task.Task) string {
 	}
 	if t.Review != nil {
 		for _, ps := range t.Review.Passes {
-			fmt.Fprintf(&b, "- Review pass %d by %s: %d findings\n", ps.N, ps.By, ps.Findings)
+			mark := ""
+			if ps.Independent {
+				mark = " (independent session of the same tool)"
+			}
+			fmt.Fprintf(&b, "- Review pass %d by %s%s: %d findings\n", ps.N, ps.By, mark, ps.Findings)
 		}
 	}
 	return b.String()

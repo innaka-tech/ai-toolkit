@@ -129,6 +129,7 @@ auto_persona = true   # brief memilih persona dan standar yang dibutuhkan task
 [quality]
 review = "standard"   # standard (default): review sampai 0 | strict: hanya task strict | off
 one_task = true       # satu task sekaligus per worktree (default)
+independent_review = "other-tool"   # other-tool (default) | fresh-session: review sesi bersih alat yang sama boleh dihitung (--independent)
 ```
 
 | Sinyal | Persona yang dijalankan sebelum close |

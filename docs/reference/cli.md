@@ -494,6 +494,7 @@ aitk review pass [id] [flags]
 
 ```
       --findings int   number of problems found in this pass (required) (default -1)
+      --independent    the pass came from a fresh session (e.g. a subagent with a clean context) that did not write the code; counts as the independent review only with [quality] independent_review = "fresh-session"
 ```
 
 ## `aitk run`

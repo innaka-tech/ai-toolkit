@@ -282,6 +282,15 @@
           "default": "standard",
           "description": "Profiles whose tasks need review passes until one finds 0 before they are done. standard (default): standard and strict work, and a lite task once it has a recorded pass; strict or off: only strict work (the behaviour before 2.11), which always needs two passes, one clean (0 findings) by a different tool."
         },
+        "independent_review": {
+          "type": "string",
+          "enum": [
+            "other-tool",
+            "fresh-session"
+          ],
+          "default": "other-tool",
+          "description": "Who may give a strict task's independent clean review pass. other-tool (default): a tool that did not work on the task. fresh-session: also a fresh session of the same tool (e.g. a subagent with a clean context) recorded with aitk review pass --independent. aitk cannot verify the session was fresh; opt in only when no second tool is available."
+        },
         "one_task": {
           "type": "boolean",
           "default": true,

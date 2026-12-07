@@ -830,8 +830,10 @@ func (a *app) closeCmd() *cobra.Command {
 func (a *app) reviewCmd() *cobra.Command {
 	c := &cobra.Command{Use: "review", Short: "Record review passes (standard and strict tasks; only strict with [quality] review = \"strict\")"}
 	var findings int
+	var independent bool
 	pass := &cobra.Command{Use: "pass [id]", Short: "Record one review pass on a task (default: the active task); a reviewer names the task instead of starting it", Args: cobra.MaximumNArgs(1)}
 	pass.Flags().IntVar(&findings, "findings", -1, "number of problems found in this pass (required)")
+	pass.Flags().BoolVar(&independent, "independent", false, `the pass came from a fresh session (e.g. a subagent with a clean context) that did not write the code; counts as the independent review only with [quality] independent_review = "fresh-session"`)
 	pass.RunE = a.wrap(func(_ *cobra.Command, args []string) (*result, error) {
 		if !pass.Flags().Changed("findings") {
 			return nil, apperr.Usage("--findings is required (0 when the pass found nothing)")
@@ -847,12 +849,21 @@ func (a *app) reviewCmd() *cobra.Command {
 		if len(args) == 1 {
 			id = args[0]
 		}
-		t, err := ops.ReviewPass(p, id, findings)
+		t, err := ops.ReviewPass(p, id, findings, independent)
 		if err != nil {
 			return nil, err
 		}
 		n := len(t.Review.Passes)
-		return &result{data: t.Review, human: fmt.Sprintf("%s review pass %d by %s: %d findings", t.ID, n, t.Review.Passes[n-1].By, findings)}, nil
+		h := fmt.Sprintf("%s review pass %d by %s: %d findings", t.ID, n, t.Review.Passes[n-1].By, findings)
+		var warn []string
+		if independent {
+			if t.Review.Passes[n-1].Independent {
+				h += " (independent session of the same tool)"
+			} else {
+				warn = append(warn, `--independent was ignored: this project needs another tool's review unless aitk.toml sets [quality] independent_review = "fresh-session"`)
+			}
+		}
+		return &result{data: t.Review, human: h, warnings: warn}, nil
 	})
 	c.AddCommand(pass)
 	return c

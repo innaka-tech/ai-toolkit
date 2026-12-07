@@ -314,10 +314,10 @@ func (r *runner) one(c Candidate) (rt RunTask) {
 				rt.Note = "waiting for a person's acceptance (aitk uat accept " + t.ID + ")"
 				kept := t.Review
 				t.Review = snap.review // the same test decide used: passes from outside the attempt
-				independent := reviewDone(t)
+				independent := reviewDone(p, t)
 				t.Review = kept
-				if t.Profile == "strict" && (!reviewDone(t) || !independent) {
-					rt.Note = "waiting for an independent review pass by another tool (aitk review pass " + t.ID + " --findings N)"
+				if t.Profile == "strict" && (!reviewDone(p, t) || !independent) {
+					rt.Note = "waiting for an independent review pass by another tool, or by a fresh session where [quality] independent_review = \"fresh-session\" (aitk review pass " + t.ID + " --findings N)"
 				}
 			}
 			return rt
@@ -855,7 +855,8 @@ func ownPasses(base, attempt *task.Review, agent string) *task.Review {
 	if attempt != nil {
 		for i := len(out.Passes); i < len(attempt.Passes); i++ {
 			ps := attempt.Passes[i]
-			ps.N, ps.By, ps.Session = len(out.Passes)+1, agent, ""
+			// The agent's own passes are never independent, whatever it wrote into the task file.
+			ps.N, ps.By, ps.Session, ps.Independent = len(out.Passes)+1, agent, "", false
 			out.Passes = append(out.Passes, ps)
 		}
 	}
@@ -953,7 +954,7 @@ func (r *runner) decide(t *task.Task, snap protected, since string) (target, why
 		// own clean pass after another tool's findings is not that tool confirming the fix.
 		kept := t.Review
 		t.Review = snap.review
-		independent := reviewDone(t)
+		independent := reviewDone(p, t)
 		t.Review = kept
 		if !independent {
 			target = task.InReview
@@ -968,7 +969,7 @@ func (r *runner) decide(t *task.Task, snap protected, since string) (target, why
 		}
 		return "", "review until clean is not finished (no clean review pass on the current code)"
 	}
-	if target == task.InReview && prof == "strict" && p.Config.ReviewLoop() && !reviewDone(t) && (t.Review == nil || len(t.Review.Passes) == 0 || t.Review.Passes[len(t.Review.Passes)-1].Findings > 0) {
+	if target == task.InReview && prof == "strict" && p.Config.ReviewLoop() && !reviewDone(p, t) && (t.Review == nil || len(t.Review.Passes) == 0 || t.Review.Passes[len(t.Review.Passes)-1].Findings > 0) {
 		// strict work waits for another tool only after the agent's own clean pass
 		return "", "your own review pass is missing or found something to fix (strict work needs it before another tool's pass)"
 	}

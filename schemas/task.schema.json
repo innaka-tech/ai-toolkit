@@ -147,6 +147,10 @@
               "tree": {
                 "type": "string",
                 "description": "working-tree fingerprint when the pass was recorded; a clean pass counts for review until clean only while the code is unchanged"
+              },
+              "independent": {
+                "type": "boolean",
+                "description": "recorded with aitk review pass --independent: a fresh session of a tool that worked on the task; counts as the independent review only with [quality] independent_review = fresh-session"
               }
             }
           }
