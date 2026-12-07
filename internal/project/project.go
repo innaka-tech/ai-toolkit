@@ -80,6 +80,8 @@ type QualityCfg struct {
 	RegressionTests *bool  `toml:"regression_tests,omitempty" json:"regression_tests,omitempty"`
 	Review          string `toml:"review,omitempty" json:"review,omitempty"`
 	OneTask         *bool  `toml:"one_task,omitempty" json:"one_task,omitempty"`
+	// IndependentReview: "other-tool" (default) or "fresh-session". See SameToolIndependent.
+	IndependentReview string `toml:"independent_review,omitempty" json:"independent_review,omitempty"`
 }
 
 // RunSettings returns [run], empty when not configured.
@@ -109,6 +111,12 @@ func (c Config) ReviewRequired(profile string) bool {
 // ReviewLoop reports whether agents review their own work until a pass finds 0 (on strict work
 // too): on by default; [quality] review = "strict" or "off" turns it off.
 func (c Config) ReviewLoop() bool { return c.Quality.Review == "" || c.Quality.Review == "standard" }
+
+// SameToolIndependent reports whether a clean pass recorded with --independent (a fresh session of a
+// tool that worked on the task, e.g. a subagent with a clean context) satisfies strict review. The
+// project owner opts in with [quality] independent_review = "fresh-session" when no second tool is
+// available; aitk cannot verify the session was fresh, so this trades assurance for availability.
+func (c Config) SameToolIndependent() bool { return c.Quality.IndependentReview == "fresh-session" }
 
 // OneTaskAtATime reports whether an agent must finish (or block) the active task before it
 // starts another in the same worktree (default true).

@@ -77,6 +77,9 @@ type Pass struct {
 	At       string `yaml:"at" json:"at"`
 	Findings int    `yaml:"findings" json:"findings"`
 	Tree     string `yaml:"tree,omitempty" json:"tree,omitempty"` // working tree the pass reviewed
+	// Independent marks a pass by a fresh session of an implementer tool (aitk review pass --independent).
+	// It counts as the independent review only where [quality] independent_review = "fresh-session".
+	Independent bool `yaml:"independent,omitempty" json:"independent,omitempty"`
 }
 
 // Review holds bug-hunt passes.

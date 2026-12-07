@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `[quality] independent_review = "fresh-session"` with `aitk review pass --independent` (and the MCP `review_pass` field `independent`): for projects without a second tool, a clean pass from a fresh session of the same tool (e.g. a subagent with a clean context) can satisfy strict review. The default `other-tool` keeps the old rule. Such passes are marked in the task file and evidence; `aitk run` refuses the flag.
+
 ## [2.11.1] - 2026-11-29
 
 Fixes from the post-release review of the `docs/` symlink support; README covers v2.11.
