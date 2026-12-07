@@ -857,8 +857,9 @@ func (a *app) reviewCmd() *cobra.Command {
 		h := fmt.Sprintf("%s review pass %d by %s: %d findings", t.ID, n, t.Review.Passes[n-1].By, findings)
 		var warn []string
 		if independent {
-			h += " (independent session of the same tool)"
-			if !p.Config.SameToolIndependent() {
+			if t.Review.Passes[n-1].Independent {
+				h += " (independent session of the same tool)"
+			} else {
 				warn = append(warn, `--independent was ignored: this project needs another tool's review unless aitk.toml sets [quality] independent_review = "fresh-session"`)
 			}
 		}
