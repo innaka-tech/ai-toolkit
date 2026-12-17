@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `[quality] independent_review = "fresh-session"` with `aitk review pass --independent` (and the MCP `review_pass` field `independent`): for projects without a second tool, a clean pass from a fresh session of the same tool (e.g. a subagent with a clean context) can satisfy strict review. The default `other-tool` keeps the old rule. Such passes are marked in the task file and evidence; `aitk run` refuses the flag.
 
+### Fixed
+
+- `aitk run --commit` no longer leaves `docs/ai/current-task.md` modified after it hands a task over or commits a task's work: the run regenerates the generated indexes (`current-task.md`, `decisions.md`, …) before each commit, and again after setting unfinished work aside, so the hand-over commit does not index an ADR that went into the stash, and the tree is clean. If the indexes cannot be written before the commit, nothing is committed and the run stops; if they cannot be refreshed after the work is set aside, the run stops with the hand-over commit made (check `git status`).
+
 ## [2.11.1] - 2026-11-29
 
 Fixes from the post-release review of the `docs/` symlink support; README covers v2.11.

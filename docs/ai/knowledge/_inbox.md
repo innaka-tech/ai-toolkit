@@ -14,3 +14,4 @@
 - Everything aitk generates for AI tools must be Managed, or installing it makes the next task look standard and the check stale. <!-- aitk:k date=2026-11-28 task=T-cc2p -->
 - Turn new safety behaviour on by default through the absent key, not by writing the key: older aitk rejects unknown keys (E_SCHEMA), but ignores a key that is not there. <!-- aitk:k date=2026-11-28 task=T-3bp7 -->
 - Review independen satu alat tidak bisa diverifikasi aitk; jadi harus opt-in pemilik proyek dan selalu tercatat terang (independent: true), tidak pernah menyamar sebagai alat lain. <!-- aitk:k date=2026-12-07 task=T-xq1v -->
+- ops never regenerates the compat indexes (only the CLI does after each command), so any ops code that changes task state and then commits must call compat.Write itself before staging, and again after stashing work it indexes. <!-- aitk:k date=2026-12-17 task=T-30sk -->
