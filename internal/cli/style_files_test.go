@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -39,7 +40,7 @@ func TestStyleRulesFollowAitkTomlIntoTheFiles(t *testing.T) {
 		t.Fatal("brief must say the files are stale after aitk.toml changed")
 	}
 	r := aitk(t, dir, "doctor")
-	if !strings.Contains(fmt.Sprint(r.env), "drifted: AGENTS.md") {
+	if !regexp.MustCompile(`drifted: [^]]*AGENTS\.md`).MatchString(fmt.Sprint(r.env)) {
 		t.Fatalf("doctor must report AGENTS.md as drifted:\n%v", r.env)
 	}
 	t.Setenv("AITK_TALK", "lite") // a person's override must never reach committed files
@@ -107,5 +108,24 @@ func TestBrokenStyleMarkersAreReported(t *testing.T) {
 	}
 	if d := aitk(t, dir, "doctor"); !strings.Contains(fmt.Sprint(d.env), "style block") {
 		t.Fatalf("doctor must report the broken style block: %v", d.env)
+	}
+}
+
+// Review: an invalid aitk.toml must not make init write the defaults over the team's rules.
+func TestInitWithAnInvalidConfigLeavesTheStyleAlone(t *testing.T) {
+	dir := repo(t)
+	os.MkdirAll(filepath.Join(dir, ".clinerules"), 0o755)
+	initRepo(t, dir)
+	write(t, dir, "aitk.toml", read(t, dir, "aitk.toml")+"\n[assistant]\ntalk = \"caveman\"\n")
+	mustOK(t, aitk(t, dir, "adapters", "sync"))
+	write(t, dir, "aitk.toml", read(t, dir, "aitk.toml")+"\nbogus_key = 1\n")
+	r := aitk(t, dir, "init")
+	for _, rel := range []string{"AGENTS.md", ".clinerules/aitk.md"} {
+		if !strings.Contains(read(t, dir, rel), "Talk caveman:") {
+			t.Fatalf("init with an invalid aitk.toml rewrote %s:\n%s", rel, read(t, dir, rel))
+		}
+	}
+	if !strings.Contains(fmt.Sprint(r.env["warnings"]), "aitk.toml") {
+		t.Fatalf("init must warn that the style rules were not written: %v", r.env)
 	}
 }

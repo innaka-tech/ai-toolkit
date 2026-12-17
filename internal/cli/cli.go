@@ -298,12 +298,24 @@ func (a *app) initCmd() *cobra.Command {
 		// The project files for detected AI tools (instructions, MCP server, session hook) make
 		// every agent start from aitk brief without another step.
 		if !noAdapters {
+			var env adapters.Env
 			pr, err := project.Open(dir) // the team's aitk.toml [assistant], not the defaults
-			if err != nil {
-				pr, err = project.Repo(dir) // --dry-run of a first init: no aitk.toml yet, so the defaults init would write
+			var ae *apperr.Error
+			switch {
+			case err == nil:
+				env = adapterEnv(pr)
+			case errors.As(err, &ae) && ae.Code == "E_NOT_A_PROJECT":
+				// --dry-run of a first init: no aitk.toml yet, so the defaults init would write.
+				if pr, err = project.Repo(dir); err == nil {
+					env = adapterEnv(pr)
+				}
+			default:
+				// An invalid aitk.toml: its style rules are unknown, and every rule file carries
+				// them, so leave the AI tools' files alone.
+				warns = append(warns, "aitk.toml: "+err.Error()+"; AI tool files not updated (fix it, then run aitk adapters sync)")
 			}
 			if err == nil {
-				if cs, skipped, err := adapters.PlanSkipping(adapterEnv(pr), nil, false); err != nil {
+				if cs, skipped, err := adapters.PlanSkipping(env, nil, false); err != nil {
 					warns = append(warns, "adapters: "+err.Error())
 				} else {
 					for _, sk := range skipped {

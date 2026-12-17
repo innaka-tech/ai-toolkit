@@ -226,15 +226,16 @@ func Run(p *project.Project, fix bool) *Report {
 	// Adapters that drifted from what aitk installs.
 	env := adapters.DefaultEnv(p.Root)
 	env.Style = p.Config.StyleRules()
+	// One plan for the configured tools and AGENTS.md's style block, so --fix writes them in
+	// the right order; a tool whose files cannot be planned is skipped, not the whole check.
+	// Without tool files, the style block is still kept current.
 	var drifted []adapters.Change
 	if tools := adapters.Configured(env); len(tools) > 0 {
-		drifted, _ = adapters.PlanTools(env, tools, false)
+		drifted, _, _ = adapters.PlanSkipping(env, tools, false)
+	} else {
+		drifted, _ = adapters.StylePending(env)
 	}
-	// AGENTS.md's style block on its own: checked even without tool files, or when a tool's
-	// files cannot be planned.
-	style, problem := adapters.StylePending(env)
-	drifted = append(style, drifted...)
-	if problem != "" {
+	if _, problem := adapters.StylePending(env); problem != "" {
 		r.add("style block", "warn", problem)
 	}
 	if len(drifted) > 0 {

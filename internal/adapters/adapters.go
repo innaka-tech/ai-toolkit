@@ -250,11 +250,6 @@ func ruleFile(e Env, rel, what, content string) Change {
 // Plan computes the changes needed. Unchanged files are omitted. A problem with one tool's files
 // (a JSONC config, an unreadable file, unbalanced markers) is an error when that one tool was
 // asked for, and otherwise skips that change and is reported by PlanSkipping.
-// PlanTools is Plan without the AGENTS.md style block (see StylePending).
-func PlanTools(e Env, tools []string, global bool) ([]Change, error) {
-	return plan(e, tools, global, false)
-}
-
 func Plan(e Env, tools []string, global bool) ([]Change, error) {
 	return plan(e, tools, global, e.Style != nil)
 }
@@ -290,24 +285,27 @@ func Notes() []string {
 // gets the rules from it.
 const AgentsTool = "agents-md"
 
-// agentsStyle puts the style rules in their own block of AGENTS.md, after aitk's protocol block.
-// No rules remove the block.
-func agentsStyle(e Env) Change {
-	p, before := projectFile(e, "AGENTS.md")
-	c := Change{Tool: AgentsTool, Path: p, Rel: "AGENTS.md", What: "style rules from aitk.toml [assistant]", before: before}
-	// Work on LF text: a CRLF checkout (core.autocrlf) of a current block is not drift, and a
-	// rewrite keeps the file's CRLF instead of mixing line endings.
-	lf := bytes.ReplaceAll(before, []byte("\r\n"), []byte("\n"))
+// agentsStyle puts the style rules in their own block of AGENTS.md (content before), after
+// aitk's protocol block. No rules remove the block.
+func agentsStyle(e Env, path string, before []byte) Change {
+	c := Change{Tool: AgentsTool, Path: path, Rel: "AGENTS.md", What: "style rules from aitk.toml [assistant]", before: before}
+	// An all-CRLF file (a core.autocrlf checkout) is edited as LF and written back as CRLF, so a
+	// current block is not drift and the file keeps one line ending. Other files, mixed ones
+	// included, are edited as they are.
+	text, crlf := before, bytes.Contains(before, []byte("\r\n")) && bytes.Count(before, []byte("\n")) == bytes.Count(before, []byte("\r\n"))
+	if crlf {
+		text = bytes.ReplaceAll(before, []byte("\r\n"), []byte("\n"))
+	}
 	sec := style.Section(e.Style)
 	if sec == "" {
-		c.after, c.problem = withoutBlock(lf, style.Begin, style.End)
+		c.after, c.problem = withoutBlock(text, style.Begin, style.End)
 	} else {
-		c.after, c.problem = withBlock(lf, style.Begin, style.End, sec)
+		c.after, c.problem = withBlock(text, style.Begin, style.End, sec)
 	}
 	switch {
-	case bytes.Equal(c.after, lf):
+	case bytes.Equal(c.after, text):
 		c.after = before
-	case !bytes.Equal(lf, before):
+	case crlf:
 		c.after = bytes.ReplaceAll(c.after, []byte("\n"), []byte("\r\n"))
 	}
 	return c
@@ -319,7 +317,8 @@ func StylePending(e Env) ([]Change, string) {
 	if e.Style == nil {
 		return nil, ""
 	}
-	c := agentsStyle(e)
+	p, before := projectFile(e, "AGENTS.md")
+	c := agentsStyle(e, p, before)
 	if c.problem == "" {
 		c.problem = unsafeTarget(c.Path)
 	}
@@ -354,9 +353,6 @@ func planSkipping(e Env, tools []string, global, agents bool) ([]Change, []strin
 		cs   []Change
 	}
 	var plans []planned
-	if agents {
-		plans = append(plans, planned{AgentsTool, []Change{agentsStyle(e)}})
-	}
 	for _, a := range as {
 		cs, err := a.project(e)
 		if err != nil {
@@ -372,6 +368,23 @@ func planSkipping(e Env, tools []string, global, agents bool) ([]Change, []strin
 			cs = append(cs, g...)
 		}
 		plans = append(plans, planned{a.name, cs})
+	}
+	if agents {
+		// Last, and from what the tools' changes leave in AGENTS.md: a tool file can be a symlink
+		// to it (CLAUDE.md -> AGENTS.md), and Apply writes in order.
+		p, before := projectFile(e, "AGENTS.md")
+		real, rerr := filepath.EvalSymlinks(p)
+		for _, pl := range plans {
+			for _, c := range pl.cs {
+				if rerr != nil || c.problem != "" || len(c.Run) > 0 || c.Delete {
+					continue
+				}
+				if r, err := filepath.EvalSymlinks(c.Path); err == nil && r == real {
+					before = c.after
+				}
+			}
+		}
+		plans = append(plans, planned{AgentsTool, []Change{agentsStyle(e, p, before)}})
 	}
 	for _, pl := range plans {
 		for _, c := range pl.cs {

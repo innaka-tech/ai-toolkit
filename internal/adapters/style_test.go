@@ -1,7 +1,9 @@
 package adapters
 
 import (
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -153,5 +155,41 @@ func TestStyleBlockInACRLFCheckout(t *testing.T) {
 	got := get(t, p)
 	if strings.Count(got, "\n") != strings.Count(got, "\r\n") || !strings.Contains(got, "Talk lite:") {
 		t.Fatalf("rewrite must keep CRLF throughout:\n%q", got)
+	}
+}
+
+// Review: one stray CRLF line does not turn a whole LF file into CRLF.
+func TestStyleBlockKeepsAMixedFilesLineEndings(t *testing.T) {
+	e := env(t)
+	e.Style = caveman
+	p := filepath.Join(e.Root, "AGENTS.md")
+	put(t, p, "a\nb\r\nc\n")
+	cs, _ := StylePending(e)
+	if err := Apply(cs, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, p); !strings.HasPrefix(got, "a\nb\r\nc\n") || strings.Count(got, "\r\n") != 1 {
+		t.Fatalf("only the stray line may keep CRLF:\n%q", got)
+	}
+}
+
+// Review: a tool file that is a symlink to AGENTS.md must not drop the style block.
+func TestStyleBlockSurvivesASymlinkedToolFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	e := env(t)
+	e.Style = caveman
+	put(t, filepath.Join(e.Root, "AGENTS.md"), "# mine\n")
+	if err := os.Symlink("AGENTS.md", filepath.Join(e.Root, "CLAUDE.md")); err != nil {
+		t.Fatal(err)
+	}
+	sync(t, e, false, "claude-code")
+	got := get(t, filepath.Join(e.Root, "AGENTS.md"))
+	if !strings.Contains(got, "@AGENTS.md") || !strings.Contains(got, style.Begin) || !strings.Contains(got, "# mine") {
+		t.Fatalf("both the import and the style block must be kept:\n%s", got)
+	}
+	if cs, err := Plan(e, []string{"claude-code"}, false); err != nil || len(cs) != 0 {
+		t.Fatalf("one sync must be enough: %v %+v", err, cs)
 	}
 }
