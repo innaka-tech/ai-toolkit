@@ -229,7 +229,7 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 	// files, so say when those no longer match aitk.toml.
 	env := adapters.Env{Root: p.Root, Style: p.Config.StyleRules()}
 	if cs, problem := adapters.StylePending(env); len(cs) > 0 {
-		b.Rules = append([]string{"AGENTS.md's style rules do not match aitk.toml [assistant]: run `aitk adapters sync` and commit the files it changes."}, b.Rules...)
+		b.Rules = append([]string{"AGENTS.md's style rules do not match aitk.toml [assistant]: run `aitk doctor --fix` (it touches only AGENTS.md and tools already set up) and commit the files it changes."}, b.Rules...)
 	} else if problem != "" {
 		b.Rules = append([]string{"AGENTS.md's style block cannot be updated (" + problem + "): ask the user to fix it."}, b.Rules...)
 	}

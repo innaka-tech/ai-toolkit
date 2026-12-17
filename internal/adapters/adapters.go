@@ -296,6 +296,10 @@ func agentsStyle(e Env, path string, before []byte) Change {
 	if crlf {
 		text = bytes.ReplaceAll(before, []byte("\r\n"), []byte("\n"))
 	}
+	if len(bytes.TrimSpace(before)) == 0 {
+		c.after = before // no AGENTS.md: aitk init and doctor --fix create it with the protocol block first
+		return c
+	}
 	sec := style.Section(e.Style)
 	if sec == "" {
 		c.after, c.problem = withoutBlock(text, style.Begin, style.End)

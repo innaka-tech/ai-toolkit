@@ -42,6 +42,7 @@ func TestStyleRulesReachEveryAlwaysLoadedFile(t *testing.T) {
 func TestStyleBlockFollowsTheConfig(t *testing.T) {
 	e := env(t)
 	e.Style = caveman
+	put(t, filepath.Join(e.Root, "AGENTS.md"), "# AGENTS.md\n")
 	sync(t, e, false, "cline")
 	e.Style = style.Rules("ultra", "lite")
 	sync(t, e, false, "cline")
@@ -106,6 +107,7 @@ func TestBrokenStyleMarkersDoNotBlockOtherTools(t *testing.T) {
 func TestDoctorReportsTheStyleBlock(t *testing.T) {
 	e := env(t)
 	e.Style = caveman
+	put(t, filepath.Join(e.Root, "AGENTS.md"), "# AGENTS.md\n")
 	row := func() Status {
 		for _, s := range Doctor(e, false) {
 			if s.Tool == AgentsTool {
@@ -191,5 +193,19 @@ func TestStyleBlockSurvivesASymlinkedToolFile(t *testing.T) {
 	}
 	if cs, err := Plan(e, []string{"claude-code"}, false); err != nil || len(cs) != 0 {
 		t.Fatalf("one sync must be enough: %v %+v", err, cs)
+	}
+}
+
+// Review: adapters never create an AGENTS.md that holds only the style block (the pre-commit
+// gate would reject it for lacking the protocol block).
+func TestStyleNeverCreatesAgents(t *testing.T) {
+	e := env(t)
+	e.Style = caveman
+	sync(t, e, false, "cline")
+	if _, err := os.Stat(filepath.Join(e.Root, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Fatalf("AGENTS.md must not be created: %v", err)
+	}
+	if cs, problem := StylePending(e); len(cs) != 0 || problem != "" {
+		t.Fatalf("nothing pending without AGENTS.md: %+v %q", cs, problem)
 	}
 }

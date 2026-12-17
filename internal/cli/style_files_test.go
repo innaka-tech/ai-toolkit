@@ -70,7 +70,15 @@ func TestDoctorFixWritesTheStyleBlockWithoutTools(t *testing.T) {
 	if !staleRule(t, dir) {
 		t.Fatal("brief must point at the missing rules")
 	}
+	if r := aitk(t, dir, "brief"); !strings.Contains(fmt.Sprint(data(r)["rules"]), "aitk doctor --fix") ||
+		strings.Contains(fmt.Sprint(data(r)["rules"]), "adapters sync") {
+		t.Fatal("brief must send --no-adapters projects to doctor --fix, which writes no new tool files")
+	}
+	os.MkdirAll(filepath.Join(dir, ".claude"), 0o755) // a detected but declined tool
 	aitk(t, dir, "doctor", "--fix")
+	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); err == nil {
+		t.Fatal("doctor --fix must not install a declined tool's files")
+	}
 	if !strings.Contains(read(t, dir, "AGENTS.md"), style.Begin) {
 		t.Fatalf("doctor --fix must write the block:\n%s", read(t, dir, "AGENTS.md"))
 	}
