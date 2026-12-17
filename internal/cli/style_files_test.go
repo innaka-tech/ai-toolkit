@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -135,5 +136,22 @@ func TestInitWithAnInvalidConfigLeavesTheStyleAlone(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(r.env["warnings"]), "aitk.toml") {
 		t.Fatalf("init must warn that the style rules were not written: %v", r.env)
+	}
+}
+
+// Review: doctor reports a stale tool rule file it cannot write, not only AGENTS.md.
+func TestDoctorReportsAToolFileItCannotWrite(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permissions differ on Windows")
+	}
+	dir := repo(t)
+	os.MkdirAll(filepath.Join(dir, ".clinerules"), 0o755)
+	initRepo(t, dir)
+	write(t, dir, "aitk.toml", read(t, dir, "aitk.toml")+"\n[assistant]\ntalk = \"caveman\"\n")
+	p := filepath.Join(dir, ".clinerules", "aitk.md")
+	os.Chmod(p, 0o444)
+	t.Cleanup(func() { os.Chmod(p, 0o644) })
+	if d := aitk(t, dir, "doctor"); !strings.Contains(fmt.Sprint(d.env), ".clinerules/aitk.md") {
+		t.Fatalf("doctor must name the stale file it cannot write: %v", d.env)
 	}
 }

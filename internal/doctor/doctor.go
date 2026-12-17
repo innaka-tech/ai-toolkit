@@ -231,7 +231,13 @@ func Run(p *project.Project, fix bool) *Report {
 	// Without tool files, the style block is still kept current.
 	var drifted []adapters.Change
 	if tools := adapters.Configured(env); len(tools) > 0 {
-		drifted, _, _ = adapters.PlanSkipping(env, tools, false)
+		var skipped []string
+		drifted, skipped, _ = adapters.PlanSkipping(env, tools, false)
+		for _, sk := range skipped {
+			if !strings.HasPrefix(sk, adapters.AgentsTool+": ") { // AGENTS.md: reported below
+				r.add("adapter file", "warn", "cannot update "+sk)
+			}
+		}
 	} else {
 		drifted, _ = adapters.StylePending(env)
 	}
