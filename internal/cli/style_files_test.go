@@ -155,3 +155,19 @@ func TestDoctorReportsAToolFileItCannotWrite(t *testing.T) {
 		t.Fatalf("doctor must name the stale file it cannot write: %v", d.env)
 	}
 }
+
+// Review: a read-only rule file that is already current is not a doctor warning.
+func TestDoctorIgnoresAReadOnlyCurrentToolFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permissions differ on Windows")
+	}
+	dir := repo(t)
+	os.MkdirAll(filepath.Join(dir, ".clinerules"), 0o755)
+	initRepo(t, dir)
+	p := filepath.Join(dir, ".clinerules", "aitk.md")
+	os.Chmod(p, 0o444)
+	t.Cleanup(func() { os.Chmod(p, 0o644) })
+	if d := aitk(t, dir, "doctor"); strings.Contains(fmt.Sprint(d.env), "cannot update") {
+		t.Fatalf("nothing to update, nothing to report: %v", d.env)
+	}
+}

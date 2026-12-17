@@ -6,7 +6,7 @@ profile: standard
 tags:
   - feature
 created: "2026-12-17T15:10:59Z"
-updated: "2026-12-17T15:48:01Z"
+updated: "2026-12-17T15:53:54Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -39,11 +39,16 @@ review:
       at: "2026-12-17T15:46:42Z"
       findings: 1
       tree: d2b3275ff71a6559c1b35e797abd65fa728c731f3b5141b35c38ecb782ebe138
+    - "n": 6
+      by: claude-code
+      at: "2026-12-17T15:51:14Z"
+      findings: 2
+      tree: 81facae63f8e11ca536cf76dd3b7fe5319d51fb3411087fdfde7dfe019a316bc
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 60469
+    duration_ms: 50135
     summary: |-
       …/v2/internal/doc	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/doctor	[no test files]
@@ -54,10 +59,10 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	1.049s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.940s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	(cached)
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.903s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.583s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
@@ -74,8 +79,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-17T15:48:01Z"
-    tree: 81facae63f8e11ca536cf76dd3b7fe5319d51fb3411087fdfde7dfe019a316bc
+    at: "2026-12-17T15:53:54Z"
+    tree: 5e837d72cb930126124da5c468549bc48d704a7f628158ad01ee5cecc4d3cf4d
 ---
 
 ## Objective

@@ -388,13 +388,12 @@ func planSkipping(e Env, tools []string, global, agents bool) ([]Change, []strin
 				}
 			}
 		}
-		if c := agentsStyle(e, p, before); c.problem != "" || !bytes.Equal(c.before, c.after) {
-			plans = append(plans, planned{AgentsTool, []Change{c}}) // nothing to write: no unsafeTarget report
-		}
+		plans = append(plans, planned{AgentsTool, []Change{agentsStyle(e, p, before)}})
 	}
 	for _, pl := range plans {
 		for _, c := range pl.cs {
-			if c.problem == "" && len(c.Run) == 0 {
+			writes := !bytes.Equal(c.before, c.after) || c.Delete && len(c.before) > 0
+			if c.problem == "" && len(c.Run) == 0 && writes { // a file that stays as it is need not be writable
 				c.problem = unsafeTarget(c.Path)
 			}
 			if c.problem != "" {
