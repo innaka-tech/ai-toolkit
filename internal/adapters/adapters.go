@@ -323,8 +323,8 @@ func StylePending(e Env) ([]Change, string) {
 	}
 	p, before := projectFile(e, "AGENTS.md")
 	c := agentsStyle(e, p, before)
-	if c.problem == "" {
-		c.problem = unsafeTarget(c.Path)
+	if c.problem == "" && !bytes.Equal(c.before, c.after) {
+		c.problem = unsafeTarget(c.Path) // only a file that would be written must be writable
 	}
 	if c.problem != "" {
 		return nil, c.Rel + ": " + c.problem
@@ -388,7 +388,9 @@ func planSkipping(e Env, tools []string, global, agents bool) ([]Change, []strin
 				}
 			}
 		}
-		plans = append(plans, planned{AgentsTool, []Change{agentsStyle(e, p, before)}})
+		if c := agentsStyle(e, p, before); c.problem != "" || !bytes.Equal(c.before, c.after) {
+			plans = append(plans, planned{AgentsTool, []Change{c}}) // nothing to write: no unsafeTarget report
+		}
 	}
 	for _, pl := range plans {
 		for _, c := range pl.cs {

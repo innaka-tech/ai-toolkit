@@ -36,7 +36,7 @@ func Section(rules []string) string {
 	}
 	var b strings.Builder
 	b.WriteString("## How to work and talk here (aitk)\n\n")
-	b.WriteString("From aitk.toml [assistant]; rewritten by `aitk adapters sync`. A person's AITK_CHARACTER or AITK_TALK, shown in `aitk brief`, takes precedence.\n\n")
+	b.WriteString("From aitk.toml [assistant]; kept in line by `aitk doctor --fix`. A person's AITK_CHARACTER or AITK_TALK, shown in `aitk brief`, takes precedence.\n\n")
 	for _, l := range rules {
 		b.WriteString("- " + l + "\n")
 	}

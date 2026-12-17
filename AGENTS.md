@@ -16,7 +16,7 @@ If `aitk` is not installed, read docs/ai/project-context.md and the newest file 
 <!-- aitk:style:begin -->
 ## How to work and talk here (aitk)
 
-From aitk.toml [assistant]; rewritten by `aitk adapters sync`. A person's AITK_CHARACTER or AITK_TALK, shown in `aitk brief`, takes precedence.
+From aitk.toml [assistant]; kept in line by `aitk doctor --fix`. A person's AITK_CHARACTER or AITK_TALK, shown in `aitk brief`, takes precedence.
 
 - Smallest change that fully works; never cut validation, error handling, security, or what was asked (aitk standards character).
 - Correct defects you find: fix in scope test-first, otherwise file a task. End with Skipped: and Risk: lines.

@@ -209,3 +209,30 @@ func TestStyleNeverCreatesAgents(t *testing.T) {
 		t.Fatalf("nothing pending without AGENTS.md: %+v %q", cs, problem)
 	}
 }
+
+// Review: a read-only AGENTS.md that needs no change is not a problem.
+func TestReadOnlyCurrentAgentsIsNotAProblem(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permissions differ on Windows")
+	}
+	e := env(t)
+	e.Style = caveman
+	p := filepath.Join(e.Root, "AGENTS.md")
+	put(t, p, "# AGENTS.md\n")
+	cs, _ := StylePending(e)
+	if err := Apply(cs, ""); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(p, 0o444)
+	t.Cleanup(func() { os.Chmod(p, 0o644) })
+	if cs, problem := StylePending(e); len(cs) != 0 || problem != "" {
+		t.Fatalf("current read-only file: nothing to report: %+v %q", cs, problem)
+	}
+	if _, skipped, _ := PlanSkipping(e, []string{"cline"}, false); len(skipped) != 0 {
+		t.Fatalf("no skip for a file that needs no change: %q", skipped)
+	}
+	e.Style = style.Rules("full", "lite")
+	if _, problem := StylePending(e); problem == "" {
+		t.Fatal("a read-only file that needs a change is a problem")
+	}
+}
