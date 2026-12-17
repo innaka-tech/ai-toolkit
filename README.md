@@ -111,6 +111,8 @@ Keduanya bisa diatur di tiga tingkat; yang lebih spesifik menang:
 
 Mode karakter: `lite` mengerjakan yang diminta lalu menyebut opsi yang lebih kecil dalam satu baris; `full` (default) langsung mengerjakan perubahan terkecil yang benar-benar berfungsi; `ultra` mempertanyakan permintaan dulu sebelum mengerjakan; `off` tanpa aturan karakter. Mode bicara: `normal` (default), `lite` (kalimat ringkas), `caveman` (singkat dan blak-blakan). Keduanya instruksi untuk model, bukan gate: seberapa patuh agen bergantung pada modelnya.
 
+Berlaku di tool dan provider model mana pun (Claude, GPT, Gemini, Qwen, DeepSeek, model lokal): selain lewat `aitk brief` dan instruksi server MCP, aturan dari `aitk.toml` ditulis ke blok gaya di `AGENTS.md` dan ke file aturan tiap tool (Cursor, Windsurf, Cline, Roo, Kiro, Copilot, Junie), jadi aktif sejak pesan pertama walau agen tidak menjalankan `aitk brief`. `aitk init` menulisnya; setelah mengubah `[assistant]`, jalankan `aitk adapters sync` lalu commit (`aitk brief` dan `aitk doctor` mengingatkan kalau belum). Override per orang (`AITK_*`) hanya berlaku lewat `aitk brief` dan MCP, tidak ditulis ke file tim.
+
 ### Anti-slop
 
 `aitk slop` memindai perubahan (atau `--all` untuk seluruh repo) dan melaporkan file:baris untuk: frasa klise (seamless, cutting-edge, delve), gaya chatbot ("Certainly!"), emoji di heading, komentar yang cuma mengulang kode, error yang ditelan (`catch {}`, `except: pass`), dan placeholder (lorem ipsum, `TODO: implement`). Hasilnya laporan, bukan gate; baris yang disengaja ditandai `aitk-slop: ignore`. `/aitk-deslop fix` membersihkan sisanya tanpa membuang validasi, error handling, atau keamanan.

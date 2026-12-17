@@ -299,7 +299,7 @@ func (a *app) initCmd() *cobra.Command {
 		// every agent start from aitk brief without another step.
 		if !noAdapters {
 			if pr, err := project.Repo(dir); err == nil {
-				if cs, skipped, err := adapters.PlanSkipping(adapters.DefaultEnv(pr.Root), nil, false); err != nil {
+				if cs, skipped, err := adapters.PlanSkipping(adapterEnv(pr), nil, false); err != nil {
 					warns = append(warns, "adapters: "+err.Error())
 				} else {
 					for _, sk := range skipped {
@@ -1087,6 +1087,14 @@ func (a *app) mcpCmd() *cobra.Command {
 	return c
 }
 
+// adapterEnv is the machine plus the project's style rules, so every adapter run keeps the
+// always-loaded files (AGENTS.md, tool rule files) in line with aitk.toml [assistant].
+func adapterEnv(p *project.Project) adapters.Env {
+	e := adapters.DefaultEnv(p.Root)
+	e.Style = p.Config.StyleRules()
+	return e
+}
+
 func (a *app) adaptersCmd() *cobra.Command {
 	c := &cobra.Command{Use: "adapters", Short: "Install aitk into AI tools: instructions, MCP server, session hooks"}
 	var tools []string
@@ -1100,7 +1108,7 @@ func (a *app) adaptersCmd() *cobra.Command {
 		if err != nil {
 			return nil, err
 		}
-		cs, skipped, err := adapters.PlanSkipping(adapters.DefaultEnv(p.Root), tools, global)
+		cs, skipped, err := adapters.PlanSkipping(adapterEnv(p), tools, global)
 		if err != nil {
 			return nil, apperr.Usage("%v", err)
 		}
@@ -1134,7 +1142,7 @@ func (a *app) adaptersCmd() *cobra.Command {
 		if err != nil {
 			return nil, err
 		}
-		st := adapters.Doctor(adapters.DefaultEnv(p.Root), global)
+		st := adapters.Doctor(adapterEnv(p), global)
 		var b strings.Builder
 		var warns []string
 		for _, s := range st {

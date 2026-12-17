@@ -14,6 +14,7 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/apperr"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/gitx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/schema"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
 )
 
 // Config mirrors schemas/config.schema.json.
@@ -58,6 +59,13 @@ func (c Config) CharacterMode() string {
 // TalkMode is normal (default), lite, or caveman; AITK_TALK overrides it per person.
 func (c Config) TalkMode() string {
 	return pick(os.Getenv("AITK_TALK"), c.Assistant.Talk, "normal", "normal", "lite", "caveman")
+}
+
+// StyleRules are the character and talk rules aitk.toml sets, without the per-person AITK_*
+// overrides: what files committed for everyone carry.
+func (c Config) StyleRules() []string {
+	return style.Rules(pick("", c.Assistant.Character, "full", "lite", "full", "ultra", "off"),
+		pick("", c.Assistant.Talk, "normal", "normal", "lite", "caveman"))
 }
 
 // AutoPersona reports whether the brief picks personas for the active task (default true).

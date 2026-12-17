@@ -225,17 +225,23 @@ func Run(p *project.Project, fix bool) *Report {
 	}
 	// Adapters that drifted from what aitk installs.
 	env := adapters.DefaultEnv(p.Root)
+	env.Style = p.Config.StyleRules()
+	var drifted []adapters.Change
+	var planErr error
 	if tools := adapters.Configured(env); len(tools) > 0 {
-		if cs, err := adapters.Plan(env, tools, false); err == nil && len(cs) > 0 {
-			var files []string
-			for _, c := range cs {
-				files = append(files, c.Rel)
-			}
-			c := r.add("adapters", "warn", "drifted: "+strings.Join(files, ", "))
-			if fix && adapters.Apply(cs, "") == nil {
-				c.Fixed, c.Status = true, "ok"
-				r.Warns--
-			}
+		drifted, planErr = adapters.Plan(env, tools, false)
+	} else {
+		drifted, _ = adapters.StylePending(env) // no tool files yet: still keep AGENTS.md's rules current
+	}
+	if planErr == nil && len(drifted) > 0 {
+		var files []string
+		for _, c := range drifted {
+			files = append(files, c.Rel)
+		}
+		c := r.add("adapters", "warn", "drifted: "+strings.Join(files, ", "))
+		if fix && adapters.Apply(drifted, "") == nil {
+			c.Fixed, c.Status = true, "ok"
+			r.Warns--
 		}
 	}
 	// A missing check command when one can be detected.

@@ -1,0 +1,132 @@
+package adapters
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
+)
+
+var caveman = style.Rules("full", "caveman")
+
+// Every file a tool loads on its own carries the rules, so they apply with any tool and model.
+func TestStyleRulesReachEveryAlwaysLoadedFile(t *testing.T) {
+	e := env(t)
+	e.Style = caveman
+	put(t, filepath.Join(e.Root, "AGENTS.md"), "# Mine\n\nkeep me\n")
+	put(t, filepath.Join(e.Root, ".junie/guidelines.md"), "own guideline\n")
+	sync(t, e, false, "windsurf", "cline", "roo", "kiro", "cursor", "copilot", "junie")
+	for _, rel := range []string{"AGENTS.md", ".windsurf/rules/aitk.md", ".clinerules/aitk.md", ".roo/rules/aitk.md",
+		".kiro/steering/aitk.md", ".cursor/rules/aitk.mdc", ".github/copilot-instructions.md", ".junie/guidelines.md"} {
+		got := get(t, filepath.Join(e.Root, rel))
+		if !strings.Contains(got, "Talk caveman:") || !strings.Contains(got, "Smallest change that fully works") {
+			t.Errorf("%s lacks the style rules:\n%s", rel, got)
+		}
+	}
+	agents := get(t, filepath.Join(e.Root, "AGENTS.md"))
+	if !strings.HasPrefix(agents, "# Mine\n\nkeep me\n") || strings.Count(agents, style.Begin) != 1 {
+		t.Fatalf("AGENTS.md: own text must stay, one style block:\n%s", agents)
+	}
+	if !strings.Contains(get(t, filepath.Join(e.Root, ".junie/guidelines.md")), "own guideline") {
+		t.Fatal("hand-written guideline lost")
+	}
+	if cs, err := Plan(e, []string{"windsurf", "cline", "roo", "kiro", "cursor", "copilot", "junie"}, false); err != nil || len(cs) != 0 {
+		t.Fatalf("second sync must be a no-op: %v %+v", err, cs)
+	}
+}
+
+// A changed aitk.toml rewrites the block in place; no rules remove it, keeping the rest.
+func TestStyleBlockFollowsTheConfig(t *testing.T) {
+	e := env(t)
+	e.Style = caveman
+	sync(t, e, false, "cline")
+	e.Style = style.Rules("ultra", "lite")
+	sync(t, e, false, "cline")
+	for _, rel := range []string{"AGENTS.md", ".clinerules/aitk.md"} {
+		got := get(t, filepath.Join(e.Root, rel))
+		if strings.Contains(got, "caveman") || !strings.Contains(got, "Character ultra:") || !strings.Contains(got, "Talk lite:") {
+			t.Fatalf("%s not rewritten:\n%s", rel, got)
+		}
+	}
+	put(t, filepath.Join(e.Root, "AGENTS.md"), "top\n\n"+get(t, filepath.Join(e.Root, "AGENTS.md"))+"\nbottom\n")
+	e.Style = style.Rules("off", "normal")
+	if len(e.Style) != 0 || e.Style == nil {
+		t.Fatalf("off+normal must be no rules but managed: %#v", e.Style)
+	}
+	sync(t, e, false, "cline")
+	agents := get(t, filepath.Join(e.Root, "AGENTS.md"))
+	if strings.Contains(agents, style.Begin) || !strings.Contains(agents, "top") || !strings.Contains(agents, "bottom") {
+		t.Fatalf("block must go, own text stay:\n%s", agents)
+	}
+	if got := get(t, filepath.Join(e.Root, ".clinerules/aitk.md")); got != "# aitk\n\n"+Pointer {
+		t.Fatalf("rule file without rules must be the bare pointer:\n%s", got)
+	}
+}
+
+// Without Style (callers that do not manage the rules) AGENTS.md is never touched.
+func TestNoStyleLeavesAgentsAlone(t *testing.T) {
+	e := env(t)
+	put(t, filepath.Join(e.Root, "AGENTS.md"), "mine\n")
+	for _, c := range sync(t, e, false, "cline") {
+		if c.Rel == "AGENTS.md" {
+			t.Fatalf("AGENTS.md changed: %+v", c)
+		}
+	}
+	if cs, problem := StylePending(e); cs != nil || problem != "" {
+		t.Fatalf("nil Style has nothing pending: %+v %q", cs, problem)
+	}
+}
+
+// A broken AGENTS.md block is reported, but does not fail a sync of another tool.
+func TestBrokenStyleMarkersDoNotBlockOtherTools(t *testing.T) {
+	e := env(t)
+	e.Style = caveman
+	put(t, filepath.Join(e.Root, "AGENTS.md"), style.Begin+"\nx\n"+style.Begin+"\n"+style.End+"\n")
+	cs, err := Plan(e, []string{"cline"}, false)
+	if err != nil {
+		t.Fatalf("cline sync must go on: %v", err)
+	}
+	for _, c := range cs {
+		if c.Rel == "AGENTS.md" {
+			t.Fatal("must not write a file with unbalanced markers")
+		}
+	}
+	_, skipped, _ := PlanSkipping(e, []string{"cline"}, false)
+	if len(skipped) != 1 || !strings.HasPrefix(skipped[0], AgentsTool+": AGENTS.md: ") {
+		t.Fatalf("the AGENTS.md problem must be reported: %q", skipped)
+	}
+	if _, problem := StylePending(e); problem == "" {
+		t.Fatal("StylePending must report the problem")
+	}
+}
+
+func TestDoctorReportsTheStyleBlock(t *testing.T) {
+	e := env(t)
+	e.Style = caveman
+	row := func() Status {
+		for _, s := range Doctor(e, false) {
+			if s.Tool == AgentsTool {
+				return s
+			}
+		}
+		t.Fatal("no agents-md row")
+		return Status{}
+	}
+	if s := row(); s.Current || len(s.Pending) != 1 {
+		t.Fatalf("missing block must be pending: %+v", s)
+	}
+	cs, _ := StylePending(e)
+	if err := Apply(cs, ""); err != nil {
+		t.Fatal(err)
+	}
+	if s := row(); !s.Current {
+		t.Fatalf("must be current after apply: %+v", s)
+	}
+	e.Style = nil
+	for _, s := range Doctor(e, false) {
+		if s.Tool == AgentsTool {
+			t.Fatal("no row when the rules are not managed")
+		}
+	}
+}
