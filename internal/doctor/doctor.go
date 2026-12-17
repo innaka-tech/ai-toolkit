@@ -227,13 +227,17 @@ func Run(p *project.Project, fix bool) *Report {
 	env := adapters.DefaultEnv(p.Root)
 	env.Style = p.Config.StyleRules()
 	var drifted []adapters.Change
-	var planErr error
 	if tools := adapters.Configured(env); len(tools) > 0 {
-		drifted, planErr = adapters.Plan(env, tools, false)
-	} else {
-		drifted, _ = adapters.StylePending(env) // no tool files yet: still keep AGENTS.md's rules current
+		drifted, _ = adapters.PlanTools(env, tools, false)
 	}
-	if planErr == nil && len(drifted) > 0 {
+	// AGENTS.md's style block on its own: checked even without tool files, or when a tool's
+	// files cannot be planned.
+	style, problem := adapters.StylePending(env)
+	drifted = append(style, drifted...)
+	if problem != "" {
+		r.add("style block", "warn", problem)
+	}
+	if len(drifted) > 0 {
 		var files []string
 		for _, c := range drifted {
 			files = append(files, c.Rel)

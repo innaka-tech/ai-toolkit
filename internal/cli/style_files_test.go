@@ -77,3 +77,35 @@ func TestDoctorFixWritesTheStyleBlockWithoutTools(t *testing.T) {
 		t.Fatal("not stale after doctor --fix")
 	}
 }
+
+// Review: init must take the rules from an existing aitk.toml, not the defaults.
+func TestReinitKeepsTheTeamsStyle(t *testing.T) {
+	dir := repo(t)
+	os.MkdirAll(filepath.Join(dir, ".clinerules"), 0o755)
+	initRepo(t, dir)
+	write(t, dir, "aitk.toml", read(t, dir, "aitk.toml")+"\n[assistant]\ntalk = \"caveman\"\n")
+	mustOK(t, aitk(t, dir, "adapters", "sync"))
+	mustOK(t, aitk(t, dir, "init"))
+	for _, rel := range []string{"AGENTS.md", ".clinerules/aitk.md"} {
+		if !strings.Contains(read(t, dir, rel), "Talk caveman:") {
+			t.Fatalf("re-init dropped the team's talk from %s:\n%s", rel, read(t, dir, rel))
+		}
+	}
+	if staleRule(t, dir) {
+		t.Fatal("not stale after re-init")
+	}
+}
+
+// Review: broken style markers are reported by brief and doctor, not skipped silently.
+func TestBrokenStyleMarkersAreReported(t *testing.T) {
+	dir := repo(t)
+	initRepo(t, dir)
+	write(t, dir, "AGENTS.md", read(t, dir, "AGENTS.md")+"\n"+style.Begin+"\n")
+	r := aitk(t, dir, "brief")
+	if !strings.Contains(fmt.Sprint(data(r)["rules"]), "style block") {
+		t.Fatalf("brief must name the broken style block: %v", data(r)["rules"])
+	}
+	if d := aitk(t, dir, "doctor"); !strings.Contains(fmt.Sprint(d.env), "style block") {
+		t.Fatalf("doctor must report the broken style block: %v", d.env)
+	}
+}

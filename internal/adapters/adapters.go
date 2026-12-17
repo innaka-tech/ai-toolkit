@@ -250,6 +250,11 @@ func ruleFile(e Env, rel, what, content string) Change {
 // Plan computes the changes needed. Unchanged files are omitted. A problem with one tool's files
 // (a JSONC config, an unreadable file, unbalanced markers) is an error when that one tool was
 // asked for, and otherwise skips that change and is reported by PlanSkipping.
+// PlanTools is Plan without the AGENTS.md style block (see StylePending).
+func PlanTools(e Env, tools []string, global bool) ([]Change, error) {
+	return plan(e, tools, global, false)
+}
+
 func Plan(e Env, tools []string, global bool) ([]Change, error) {
 	return plan(e, tools, global, e.Style != nil)
 }
@@ -290,11 +295,20 @@ const AgentsTool = "agents-md"
 func agentsStyle(e Env) Change {
 	p, before := projectFile(e, "AGENTS.md")
 	c := Change{Tool: AgentsTool, Path: p, Rel: "AGENTS.md", What: "style rules from aitk.toml [assistant]", before: before}
+	// Work on LF text: a CRLF checkout (core.autocrlf) of a current block is not drift, and a
+	// rewrite keeps the file's CRLF instead of mixing line endings.
+	lf := bytes.ReplaceAll(before, []byte("\r\n"), []byte("\n"))
 	sec := style.Section(e.Style)
 	if sec == "" {
-		c.after, c.problem = withoutBlock(before, style.Begin, style.End)
+		c.after, c.problem = withoutBlock(lf, style.Begin, style.End)
 	} else {
-		c.after, c.problem = withBlock(before, style.Begin, style.End, sec)
+		c.after, c.problem = withBlock(lf, style.Begin, style.End, sec)
+	}
+	switch {
+	case bytes.Equal(c.after, lf):
+		c.after = before
+	case !bytes.Equal(lf, before):
+		c.after = bytes.ReplaceAll(c.after, []byte("\n"), []byte("\r\n"))
 	}
 	return c
 }

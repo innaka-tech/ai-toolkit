@@ -228,8 +228,10 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 	// Tools that never run aitk brief only see the rules written into AGENTS.md and their rule
 	// files, so say when those no longer match aitk.toml.
 	env := adapters.Env{Root: p.Root, Style: p.Config.StyleRules()}
-	if cs, _ := adapters.StylePending(env); len(cs) > 0 {
+	if cs, problem := adapters.StylePending(env); len(cs) > 0 {
 		b.Rules = append([]string{"AGENTS.md's style rules do not match aitk.toml [assistant]: run `aitk adapters sync` and commit the files it changes."}, b.Rules...)
+	} else if problem != "" {
+		b.Rules = append([]string{"AGENTS.md's style block cannot be updated (" + problem + "): ask the user to fix it."}, b.Rules...)
 	}
 	if active != "" && (t == nil || !strings.EqualFold(t.ID, active)) {
 		b.MissingActive = active

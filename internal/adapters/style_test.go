@@ -130,3 +130,28 @@ func TestDoctorReportsTheStyleBlock(t *testing.T) {
 		}
 	}
 }
+
+// Review: a CRLF checkout of a current block is not drift, and a rewrite keeps CRLF.
+func TestStyleBlockInACRLFCheckout(t *testing.T) {
+	e := env(t)
+	e.Style = caveman
+	put(t, filepath.Join(e.Root, "AGENTS.md"), "mine\n")
+	cs, _ := StylePending(e)
+	if err := Apply(cs, ""); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(e.Root, "AGENTS.md")
+	put(t, p, strings.ReplaceAll(get(t, p), "\n", "\r\n"))
+	if cs, problem := StylePending(e); len(cs) != 0 || problem != "" {
+		t.Fatalf("CRLF copy of a current block must not be pending: %+v %q", cs, problem)
+	}
+	e.Style = style.Rules("full", "lite")
+	cs, _ = StylePending(e)
+	if err := Apply(cs, ""); err != nil {
+		t.Fatal(err)
+	}
+	got := get(t, p)
+	if strings.Count(got, "\n") != strings.Count(got, "\r\n") || !strings.Contains(got, "Talk lite:") {
+		t.Fatalf("rewrite must keep CRLF throughout:\n%q", got)
+	}
+}

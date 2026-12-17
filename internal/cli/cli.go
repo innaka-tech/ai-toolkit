@@ -298,7 +298,11 @@ func (a *app) initCmd() *cobra.Command {
 		// The project files for detected AI tools (instructions, MCP server, session hook) make
 		// every agent start from aitk brief without another step.
 		if !noAdapters {
-			if pr, err := project.Repo(dir); err == nil {
+			pr, err := project.Open(dir) // the team's aitk.toml [assistant], not the defaults
+			if err != nil {
+				pr, err = project.Repo(dir) // --dry-run of a first init: no aitk.toml yet, so the defaults init would write
+			}
+			if err == nil {
 				if cs, skipped, err := adapters.PlanSkipping(adapterEnv(pr), nil, false); err != nil {
 					warns = append(warns, "adapters: "+err.Error())
 				} else {

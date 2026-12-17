@@ -1,44 +1,51 @@
 ---
 id: T-7zy8
 title: Write character/talk rules into every tool's always-loaded files
-status: in_progress
+status: in_review
 profile: standard
 tags:
   - feature
 created: "2026-12-17T15:10:59Z"
-updated: "2026-12-17T15:18:36Z"
+updated: "2026-12-17T15:23:20Z"
 created_by: claude-code
 workers:
   - claude-code
 branch: claude/epic-franklin-wwvbv3
 base: e8e70c06f29db84830054e2487f7de685c9d14d9
+review:
+  passes:
+    - "n": 1
+      by: claude-code
+      at: "2026-12-17T15:21:52Z"
+      findings: 3
+      tree: 8fbd7f2ea31794c43c4f7dc8678ccc7ac74f35c411f36dbc5e29b27c6c0cd004
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 85354
+    duration_ms: 50082
     summary: |-
-      …a-tech/ai-toolkit/v2/internal/doc	[no test files]
+      …/v2/internal/doc	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/doctor	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/fsx	0.542s
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	83.479s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/fsx	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/gitx	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	0.221s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	0.003s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.800s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.746s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	0.414s
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.750s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.539s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	0.733s
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	0.100s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/release	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/schema	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	0.005s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/session	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/slash	0.008s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/slash	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/slop	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/standards	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/style	[no test files]
@@ -47,8 +54,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-17T15:18:36Z"
-    tree: 8fbd7f2ea31794c43c4f7dc8678ccc7ac74f35c411f36dbc5e29b27c6c0cd004
+    at: "2026-12-17T15:23:20Z"
+    tree: 6d80e7ccebe60807761c141c7dd0311a72b02948db5add6673b8d708f15216da
 ---
 
 ## Objective
