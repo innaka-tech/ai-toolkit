@@ -52,9 +52,9 @@ func CommandName(builtin string) string { return strings.TrimPrefix(builtin, "ai
 var mention = regexp.MustCompile("(^|[\\s`(\"'])/aitk-([a-z0-9-]+)")
 
 // pluginTools names the tools as Claude Code prefixes a plugin's server (mcp__plugin_<plugin>_<server>__),
-// keeping the plain prefix for a project that serves aitk itself (the plugin's server then yields).
+// keeping the plain prefix for an aitk server already registered (the plugin's server then yields).
 func pluginTools(s string) string {
-	return strings.ReplaceAll(s, "the `mcp__aitk__*` tools", "the `mcp__plugin_aitk_aitk__*` tools, or `mcp__aitk__*` where the project registers its own server")
+	return strings.ReplaceAll(s, "the `mcp__aitk__*` tools", "the `mcp__plugin_aitk_aitk__*` tools, or `mcp__aitk__*` where an aitk server is already registered")
 }
 
 // rewrite turns mentions of built-in commands (/aitk-fix) into the plugin's names (/aitk:fix).
