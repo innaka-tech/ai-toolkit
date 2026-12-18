@@ -70,6 +70,16 @@ func TestPluginMCPYields(t *testing.T) {
 	if !pluginMCPYields(root) {
 		t.Fatal("project .mcp.json: yield")
 	}
+	// Review: a .mcp.json server the user declined never starts; the plugin's must serve.
+	write(t, root, ".claude/settings.local.json", `{"disabledMcpjsonServers":["aitk"]}`)
+	if pluginMCPYields(root) {
+		t.Fatal("declined in settings.local.json: the plugin serves")
+	}
+	os.Remove(filepath.Join(root, ".claude/settings.local.json"))
+	write(t, home, ".claude.json", `{"projects":{"`+filepath.ToSlash(root)+`":{"disabledMcpjsonServers":["aitk"]}}}`)
+	if pluginMCPYields(root) {
+		t.Fatal("declined in ~/.claude.json: the plugin serves")
+	}
 }
 
 // Review: in a worktree, Claude keys local-scope servers by the main checkout.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 )
 
 // Claude Code's user files: CLAUDE_CONFIG_DIR moves both.
@@ -86,6 +87,13 @@ func ProjectRunsBrief(root string) bool {
 	return false
 }
 
+func declinedIn(path string) bool {
+	var s struct {
+		Disabled []string `json:"disabledMcpjsonServers"`
+	}
+	return readJSON(path, &s) && slices.Contains(s.Disabled, "aitk")
+}
+
 // HasOwnMCP reports whether Claude Code already starts an aitk server for this project without
 // the plugin: the project's .mcp.json (in roots[0], the checkout), or the user's config at user
 // scope or at local scope under any of roots (a worktree's entries sit under the main checkout).
@@ -93,16 +101,26 @@ func HasOwnMCP(home string, roots ...string) bool {
 	var proj struct {
 		MCPServers map[string]any `json:"mcpServers"`
 	}
-	if len(roots) > 0 && readJSON(filepath.Join(roots[0], ".mcp.json"), &proj) && proj.MCPServers["aitk"] != nil {
-		return true
-	}
 	var user struct {
 		MCPServers map[string]any `json:"mcpServers"`
 		Projects   map[string]struct {
 			MCPServers map[string]any `json:"mcpServers"`
+			Disabled   []string       `json:"disabledMcpjsonServers"`
 		} `json:"projects"`
 	}
-	if !readJSON(userConfig(home), &user) {
+	haveUser := readJSON(userConfig(home), &user)
+	if len(roots) > 0 && readJSON(filepath.Join(roots[0], ".mcp.json"), &proj) && proj.MCPServers["aitk"] != nil {
+		// A .mcp.json server the user declined never starts (Claude Code keeps the choice in
+		// the local settings, or in older versions under the project in ~/.claude.json).
+		declined := declinedIn(filepath.Join(roots[0], ".claude", "settings.local.json"))
+		if haveUser {
+			declined = declined || slices.Contains(user.Projects[filepath.ToSlash(roots[0])].Disabled, "aitk") || slices.Contains(user.Projects[roots[0]].Disabled, "aitk")
+		}
+		if !declined {
+			return true
+		}
+	}
+	if !haveUser {
 		return false
 	}
 	if user.MCPServers["aitk"] != nil {
