@@ -628,8 +628,14 @@ func stdioEntry() map[string]any {
 func claudeProject(e Env) ([]Change, error) {
 	if plugin.EnabledForProject(e.Root) {
 		// The team gets the hook, server, skill, and commands from the aitk plugin; the project
-		// only keeps CLAUDE.md importing AGENTS.md (the workflow and style rules).
-		return []Change{claudeImport(e)}, nil
+		// only keeps CLAUDE.md importing AGENTS.md (the workflow and style rules). The skill and
+		// commands aitk wrote before would be listed next to the plugin's, so they go; the
+		// server and hook stay, and the plugin's yield to them.
+		cs := []Change{claudeImport(e)}
+		if sp, sb := projectFile(e, ".claude/skills/aitk/SKILL.md"); len(sb) > 0 && bytes.Contains(sb, []byte("aitk")) {
+			cs = append(cs, Change{Path: sp, Rel: ".claude/skills/aitk/SKILL.md", What: "remove: the plugin brings the skill", before: sb, Delete: true})
+		}
+		return append(cs, commandChanges(e.Root, ".claude/commands", ".claude/commands", slash.Formats["claude"], nil, false, true)...), nil
 	}
 	var cs []Change
 	p, _ := projectFile(e, ".mcp.json")

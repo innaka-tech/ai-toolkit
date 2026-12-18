@@ -64,3 +64,25 @@ func TestSetupWithThePluginRemovesUserCopies(t *testing.T) {
 		t.Fatal("the user instructions block stays")
 	}
 }
+
+// Review: turning the plugin on removes the skill and commands aitk wrote before.
+func TestEnablingThePluginRemovesOldProjectCopies(t *testing.T) {
+	e := env(t, "claude")
+	sync(t, e, false, "claude-code")
+	skill := filepath.Join(e.Root, ".claude/skills/aitk/SKILL.md")
+	if _, err := os.Stat(skill); err != nil {
+		t.Fatal("first sync writes the skill")
+	}
+	put(t, filepath.Join(e.Root, ".claude/commands/mine.md"), "my own command\n")
+	put(t, filepath.Join(e.Root, ".claude/settings.json"), enabled)
+	sync(t, e, false, "claude-code")
+	if _, err := os.Stat(skill); !os.IsNotExist(err) {
+		t.Fatal("the plugin brings the skill: the project copy goes")
+	}
+	if left, _ := filepath.Glob(filepath.Join(e.Root, ".claude/commands/aitk-*.md")); len(left) != 0 {
+		t.Fatalf("generated commands go: %v", left)
+	}
+	if get(t, filepath.Join(e.Root, ".claude/commands/mine.md")) != "my own command\n" {
+		t.Fatal("hand-written commands stay")
+	}
+}

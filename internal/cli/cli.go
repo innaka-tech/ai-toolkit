@@ -424,13 +424,11 @@ func (a *app) briefCmd() *cobra.Command {
 	c := &cobra.Command{Use: "brief", Short: "Print the bounded session brief: start every session here", Args: cobra.NoArgs}
 	c.Flags().IntVar(&budget, "budget", 0, "token budget (default: brief.budget or 4000)")
 	c.Flags().StringVar(&id, "task", "", "brief for this task instead of the active one")
-	var fromPlugin bool
-	c.Flags().BoolVar(&fromPlugin, "plugin", false, "run as the Claude Code plugin's session hook: print nothing outside an aitk project or when the project's own hook runs the brief")
-	c.Flags().MarkHidden("plugin")
 	c.RunE = a.wrap(func(*cobra.Command, []string) (*result, error) {
 		p, err := a.open()
 		var ae *apperr.Error
-		if fromPlugin && (err != nil && errors.As(err, &ae) && ae.Code == "E_NOT_A_PROJECT" || err == nil && plugin.ProjectRunsBrief(p.Root)) {
+		// Started by the Claude Code plugin's hook (AITK_PLUGIN=1): it is on in every project.
+		if plugin.Active() && (err != nil && errors.As(err, &ae) && ae.Code == "E_NOT_A_PROJECT" || err == nil && plugin.ProjectRunsBrief(p.Root)) {
 			return &result{}, nil // the plugin is on in every project; only aitk projects without their own hook get the brief
 		}
 		if err != nil {
@@ -1086,9 +1084,6 @@ func (a *app) mcpCmd() *cobra.Command {
 	var addr string
 	c := &cobra.Command{Use: "mcp", Short: "Serve aitk over the Model Context Protocol (stdio by default)", Args: cobra.NoArgs}
 	c.Flags().StringVar(&addr, "http", "", "serve streamable HTTP on this address (e.g. 127.0.0.1:8770) instead of stdio")
-	var fromPlugin bool
-	c.Flags().BoolVar(&fromPlugin, "plugin", false, "run as the Claude Code plugin's server: no tools outside an aitk project or when Claude Code already starts aitk's own server")
-	c.Flags().MarkHidden("plugin")
 	c.RunE = func(cmd *cobra.Command, _ []string) error {
 		// Serve even outside an aitk project (e.g. registered globally): each tool then
 		// returns E_NOT_A_PROJECT with its fix instead of the server failing to start.
@@ -1101,7 +1096,9 @@ func (a *app) mcpCmd() *cobra.Command {
 		}
 		exec := func(args []string, stdout, stderr *bytes.Buffer) int { return Execute(args, stdout, stderr) }
 		var s *mcp.Server
-		if fromPlugin && pluginMCPYields(root) {
+		yield := plugin.Active() && pluginMCPYields(root) // started by the Claude Code plugin (AITK_PLUGIN=1)
+		os.Unsetenv(plugin.Env)                           // the tools (brief among them) must not see it
+		if yield {
 			s = mcpserver.Empty(Version) // the plugin is on in every project: stay out of the tool list
 		} else {
 			s = mcpserver.New(root, Version, exec)
@@ -1130,7 +1127,11 @@ func pluginMCPYields(root string) bool {
 		}
 	}
 	home, _ := os.UserHomeDir()
-	return plugin.HasOwnMCP(root, home)
+	roots := []string{root}
+	if p, err := project.Repo(root); err == nil && filepath.Base(p.CommonDir) == ".git" {
+		roots = append(roots, filepath.Dir(p.CommonDir)) // Claude keys a worktree's local-scope servers by the main checkout
+	}
+	return plugin.HasOwnMCP(home, roots...)
 }
 
 // adapterEnv is the machine plus the project's style rules, so every adapter run keeps the

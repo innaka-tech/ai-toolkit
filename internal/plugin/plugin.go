@@ -30,10 +30,20 @@ const (
 	repo = "https://github.com/innaka-tech/ai-toolkit"
 )
 
-// Hook runs aitk brief at session start. The plugin cannot install aitk itself, so a missing
-// binary only gets a hint, and only in a repository that uses aitk.
-const Hook = `if command -v aitk >/dev/null 2>&1; then aitk -C "${CLAUDE_PROJECT_DIR:-.}" brief --plugin; ` +
-	`elif [ -f "${CLAUDE_PROJECT_DIR:-.}/aitk.toml" ]; then echo "This repository uses aitk, but aitk is not on PATH. Install it: ` + repo + `#instalasi"; fi`
+// Env marks a run started by the plugin (AITK_PLUGIN=1): brief and mcp then yield where aitk
+// does not apply or already runs. An environment variable, not a flag, so an older aitk binary
+// ignores it instead of failing every session with an unknown flag.
+const Env = "AITK_PLUGIN"
+
+// Hook runs aitk brief at session start, only in a repository with aitk.toml at its git root
+// (the shell decides, so an older binary never runs outside aitk projects). The plugin cannot
+// install aitk itself, so a missing binary only gets a hint.
+const Hook = `d="${CLAUDE_PROJECT_DIR:-.}"; r=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null || echo "$d"); ` +
+	`if [ -f "$r/aitk.toml" ]; then if command -v aitk >/dev/null 2>&1; then ` + Env + `=1 aitk -C "$d" brief; ` +
+	`else echo "This repository uses aitk, but aitk is not on PATH. Install it: ` + repo + `#instalasi"; fi; fi`
+
+// Active reports whether this process was started by the plugin.
+func Active() bool { return os.Getenv(Env) == "1" }
 
 // CommandName is a built-in command's name inside the plugin: the plugin already namespaces it,
 // so /aitk-lean becomes /aitk:lean.
@@ -86,7 +96,7 @@ func Files() map[string][]byte {
 				"hooks": []any{map[string]any{"type": "command", "command": Hook}}}},
 		}}),
 		Dir + "/.mcp.json": jsonFile(map[string]any{"mcpServers": map[string]any{
-			"aitk": map[string]any{"command": "aitk", "args": []string{"mcp", "--plugin"}},
+			"aitk": map[string]any{"command": "aitk", "args": []string{"mcp"}, "env": map[string]string{Env: "1"}},
 		}}),
 		Dir + "/skills/aitk/SKILL.md": []byte(rewrite(string(skills.AitkSkill), builtin)),
 	}

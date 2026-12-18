@@ -1,10 +1,10 @@
 package plugin
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 )
 
 // Claude Code's user files: CLAUDE_CONFIG_DIR moves both.
@@ -47,11 +47,15 @@ func EnabledForProject(root string) bool {
 // EnabledForUser reports whether the user's own settings enable the plugin.
 func EnabledForUser(home string) bool { return enabledIn(userSettings(home)) }
 
+// briefHook matches a hook command that is aitk brief, with or without flags (as
+// adapters.ensureSessionHook counts it).
+var briefHook = regexp.MustCompile(`"aitk brief( [^"]*)?"`)
+
 // ProjectRunsBrief reports whether the project's own Claude Code settings already run
 // `aitk brief` at session start (written by aitk adapters sync), so the plugin's hook yields.
 func ProjectRunsBrief(root string) bool {
 	for _, f := range []string{"settings.json", "settings.local.json"} {
-		if b, err := os.ReadFile(filepath.Join(root, ".claude", f)); err == nil && bytes.Contains(b, []byte(`"aitk brief"`)) {
+		if b, err := os.ReadFile(filepath.Join(root, ".claude", f)); err == nil && briefHook.Match(b) {
 			return true
 		}
 	}
@@ -59,12 +63,13 @@ func ProjectRunsBrief(root string) bool {
 }
 
 // HasOwnMCP reports whether Claude Code already starts an aitk server for this project without
-// the plugin: the project's .mcp.json, or the user's config at user or local scope.
-func HasOwnMCP(root, home string) bool {
+// the plugin: the project's .mcp.json (in roots[0], the checkout), or the user's config at user
+// scope or at local scope under any of roots (a worktree's entries sit under the main checkout).
+func HasOwnMCP(home string, roots ...string) bool {
 	var proj struct {
 		MCPServers map[string]any `json:"mcpServers"`
 	}
-	if readJSON(filepath.Join(root, ".mcp.json"), &proj) && proj.MCPServers["aitk"] != nil {
+	if len(roots) > 0 && readJSON(filepath.Join(roots[0], ".mcp.json"), &proj) && proj.MCPServers["aitk"] != nil {
 		return true
 	}
 	var user struct {
@@ -76,5 +81,13 @@ func HasOwnMCP(root, home string) bool {
 	if !readJSON(userConfig(home), &user) {
 		return false
 	}
-	return user.MCPServers["aitk"] != nil || user.Projects[root].MCPServers["aitk"] != nil
+	if user.MCPServers["aitk"] != nil {
+		return true
+	}
+	for _, r := range roots {
+		if user.Projects[filepath.ToSlash(r)].MCPServers["aitk"] != nil || user.Projects[r].MCPServers["aitk"] != nil {
+			return true
+		}
+	}
+	return false
 }

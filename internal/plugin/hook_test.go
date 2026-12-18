@@ -35,9 +35,14 @@ func TestHookWithoutAndWithTheBinary(t *testing.T) {
 	if out := runHook(t, proj, bin); !strings.Contains(out, "not on PATH") {
 		t.Fatalf("no aitk in an aitk repo: install hint: %q", out)
 	}
-	fake := "#!/bin/sh\necho \"called $*\"\n"
+	fake := "#!/bin/sh\necho \"called $AITK_PLUGIN $*\"\n"
 	os.WriteFile(filepath.Join(bin, "aitk"), []byte(fake), 0o755)
-	if out := runHook(t, proj, bin); strings.TrimSpace(out) != "called -C "+proj+" brief --plugin" {
-		t.Fatalf("with aitk: run the plugin brief in the project: %q", out)
+	if out := runHook(t, proj, bin); strings.TrimSpace(out) != "called 1 -C "+proj+" brief" {
+		t.Fatalf("with aitk: run the brief in the project, marked as the plugin: %q", out)
+	}
+	// Review: an older binary knows no plugin mode, so the shell alone keeps it out of
+	// repositories without aitk.toml.
+	if out := runHook(t, plain, bin); out != "" {
+		t.Fatalf("aitk on PATH, not an aitk repo: never run it: %q", out)
 	}
 }
