@@ -5,10 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-18
+
+Character and talk rules now reach every AI tool and model, and strict review can use a fresh session of the same tool. After upgrading, run `aitk doctor --fix` once in each project and commit: it adds the style block to AGENTS.md and the rules to the tool rule files.
+
 ### Added
 
 - `[quality] independent_review = "fresh-session"` with `aitk review pass --independent` (and the MCP `review_pass` field `independent`): for projects without a second tool, a clean pass from a fresh session of the same tool (e.g. a subagent with a clean context) can satisfy strict review. The default `other-tool` keeps the old rule. Such passes are marked in the task file and evidence; `aitk run` refuses the flag.
 - Character and talk rules reach every tool and model, even agents that never run `aitk brief`: `aitk init`, `aitk adapters sync`, and `aitk doctor --fix` write the `aitk.toml [assistant]` rules into a style block in `AGENTS.md` and into the tool rule files (Cursor, Windsurf, Cline, Roo, Kiro, Copilot, Junie); the MCP server's instructions carry them too, with the per-person `AITK_*` overrides. `aitk brief` reports a stale `AGENTS.md` block and `aitk doctor` every stale file; `aitk doctor --fix` rewrites them without installing new tool files.
+
+### Changed
+- `aitk doctor` reports adapter files it cannot update (read-only, broken markers), and a file that needs no change no longer has to be writable for `aitk adapters sync` or `aitk doctor`.
+- CI runs on pushes to `main` and on demand, not on every branch.
 
 ## [2.11.1] - 2026-11-29
 
