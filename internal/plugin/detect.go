@@ -110,11 +110,12 @@ func HasOwnMCP(home string, roots ...string) bool {
 	}
 	haveUser := readJSON(userConfig(home), &user)
 	if len(roots) > 0 && readJSON(filepath.Join(roots[0], ".mcp.json"), &proj) && proj.MCPServers["aitk"] != nil {
-		// A .mcp.json server the user declined never starts (Claude Code keeps the choice in
-		// the local settings, or in older versions under the project in ~/.claude.json).
-		declined := declinedIn(filepath.Join(roots[0], ".claude", "settings.local.json"))
-		if haveUser {
-			declined = declined || slices.Contains(user.Projects[filepath.ToSlash(roots[0])].Disabled, "aitk") || slices.Contains(user.Projects[roots[0]].Disabled, "aitk")
+		// A .mcp.json server the user declined never starts. disabledMcpjsonServers is merged
+		// from every settings file, and older versions kept it under the project in ~/.claude.json.
+		declined := declinedIn(filepath.Join(roots[0], ".claude", "settings.local.json")) ||
+			declinedIn(filepath.Join(roots[0], ".claude", "settings.json")) || declinedIn(userSettings(home))
+		for _, r := range roots { // a worktree's choices sit under the main checkout, like its servers
+			declined = declined || slices.Contains(user.Projects[filepath.ToSlash(r)].Disabled, "aitk") || slices.Contains(user.Projects[r].Disabled, "aitk")
 		}
 		if !declined {
 			return true

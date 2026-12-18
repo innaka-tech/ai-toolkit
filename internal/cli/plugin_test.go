@@ -80,6 +80,17 @@ func TestPluginMCPYields(t *testing.T) {
 	if pluginMCPYields(root) {
 		t.Fatal("declined in ~/.claude.json: the plugin serves")
 	}
+	os.Remove(filepath.Join(home, ".claude.json"))
+	write(t, home, ".claude/settings.json", `{"disabledMcpjsonServers":["aitk"]}`)
+	if pluginMCPYields(root) {
+		t.Fatal("review: declined in the user's settings: the plugin serves")
+	}
+	os.Remove(filepath.Join(home, ".claude/settings.json"))
+	write(t, root, ".claude/settings.json", `{"disabledMcpjsonServers":["aitk"]}`)
+	if pluginMCPYields(root) {
+		t.Fatal("review: declined in the project's settings: the plugin serves")
+	}
+	os.Remove(filepath.Join(root, ".claude/settings.json"))
 }
 
 // Review: in a worktree, Claude keys local-scope servers by the main checkout.
@@ -102,6 +113,12 @@ func TestPluginMCPYieldsInAWorktree(t *testing.T) {
 	write(t, home, ".claude.json", `{"projects":{"`+filepath.ToSlash(main)+`":{"mcpServers":{"aitk":{}}}}}`)
 	if !pluginMCPYields(wtReal) {
 		t.Fatal("a local-scope registration of the main checkout covers its worktrees")
+	}
+	// Review: a decline stored under the main checkout covers the worktree too.
+	write(t, wtReal, ".mcp.json", `{"mcpServers":{"aitk":{"command":"aitk","args":["mcp"]}}}`)
+	write(t, home, ".claude.json", `{"projects":{"`+filepath.ToSlash(main)+`":{"disabledMcpjsonServers":["aitk"]}}}`)
+	if pluginMCPYields(wtReal) {
+		t.Fatal("declined under the main checkout: the plugin serves in the worktree")
 	}
 }
 
