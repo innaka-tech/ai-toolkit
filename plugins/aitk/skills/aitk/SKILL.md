@@ -6,7 +6,7 @@ description: Work in a repository managed by aitk (it has aitk.toml and an aitk 
 # Working with aitk
 
 aitk keeps this project's tasks, handoffs, and knowledge in git, and decides when work is done.
-Use the `aitk` CLI (or the `mcp__plugin_aitk_aitk__*` tools, or `mcp__aitk__*` where an aitk server of your own already runs); never edit files under docs/ai/ by hand.
+Use the `aitk` CLI (or the `mcp__plugin_aitk_aitk__*` tools, or `mcp__aitk__*` where an aitk server is set up without the plugin (project `.mcp.json` or `claude mcp add`) and not declined); never edit files under docs/ai/ by hand.
 
 ## Every session
 
