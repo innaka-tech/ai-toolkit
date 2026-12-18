@@ -477,7 +477,11 @@ func Apply(cs []Change, backupDir string) error {
 				return err
 			}
 			if dir := filepath.Dir(c.Path); filepath.Base(dir) == "aitk" {
-				os.Remove(dir) // an Agent Skill folder of aitk's own; goes only when empty
+				// An Agent Skill folder of aitk's own: goes only when it is a real, empty folder
+				// (os.Remove would drop a linked one whatever it holds).
+				if info, err := os.Lstat(dir); err == nil && info.IsDir() {
+					os.Remove(dir)
+				}
 			}
 			continue
 		}

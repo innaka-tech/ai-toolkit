@@ -62,7 +62,7 @@ func ProjectDecides(root string) bool {
 func EnabledForUser(home string) bool { return enabledIn(userSettings(home)) }
 
 // EnabledHere reports whether the plugin is on for this user in this project, as Claude Code
-// resolves it: the local settings, then the project's, then the user's; an explicit false wins.
+// resolves it: the local settings, then the project's, then the user's; the first that sets it wins, false included.
 func EnabledHere(root, home string) bool {
 	for _, f := range []string{filepath.Join(root, ".claude", "settings.local.json"), filepath.Join(root, ".claude", "settings.json"), userSettings(home)} {
 		if on, set := setting(f); set {

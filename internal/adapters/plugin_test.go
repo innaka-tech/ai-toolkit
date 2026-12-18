@@ -187,3 +187,23 @@ func TestUserOnlyNoteFollowsTheEffectiveSetting(t *testing.T) {
 		t.Fatalf("on locally for this user: note: %q", n)
 	}
 }
+
+// Review: a linked skill folder (dotfiles) is not removed, even once SKILL.md is gone.
+func TestRemovingASkillKeepsALinkedFolder(t *testing.T) {
+	e := env(t, "claude")
+	target := filepath.Join(t.TempDir(), "aitk")
+	put(t, filepath.Join(target, "SKILL.md"), "aitk skill\n")
+	put(t, filepath.Join(target, "notes.md"), "mine\n")
+	link := filepath.Join(e.Root, ".claude/skills/aitk")
+	os.MkdirAll(filepath.Dir(link), 0o755)
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("no symlinks")
+	}
+	c := Change{Path: filepath.Join(link, "SKILL.md"), Rel: ".claude/skills/aitk/SKILL.md", before: []byte("aitk skill\n"), Delete: true}
+	if err := Apply([]Change{c}, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(link); err != nil {
+		t.Fatal("the link to the user's folder stays")
+	}
+}
