@@ -43,6 +43,14 @@ func TestPluginMCPYields(t *testing.T) {
 	if !pluginMCPYields(repo(t)) {
 		t.Fatal("outside an aitk project the plugin's server offers nothing")
 	}
+	v1 := repo(t)
+	write(t, v1, ".ai-toolkit/project.env", "PROJECT=x\n")
+	if !pluginMCPYields(v1) {
+		t.Fatal("review: a v1 repo has no aitk.toml either; the hook is silent there, so is the server")
+	}
+	if r := pluginBrief(t, v1); r.code != 0 || r.env["data"] != nil {
+		t.Fatalf("v1 repo: plugin brief silent: %d %q", r.code, r.stdout)
+	}
 	dir := repo(t)
 	mustOK(t, aitk(t, dir, "init", "--no-adapters"))
 	root, _ := filepath.EvalSymlinks(dir)

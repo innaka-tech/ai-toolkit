@@ -426,9 +426,8 @@ func (a *app) briefCmd() *cobra.Command {
 	c.Flags().StringVar(&id, "task", "", "brief for this task instead of the active one")
 	c.RunE = a.wrap(func(*cobra.Command, []string) (*result, error) {
 		p, err := a.open()
-		var ae *apperr.Error
 		// Started by the Claude Code plugin's hook (AITK_PLUGIN=1): it is on in every project.
-		if plugin.Active() && (err != nil && errors.As(err, &ae) && ae.Code == "E_NOT_A_PROJECT" || err == nil && plugin.ProjectRunsBrief(p.Root)) {
+		if plugin.Active() && (noConfig(err) || err == nil && plugin.ProjectRunsBrief(p.Root)) {
 			return &result{}, nil // the plugin is on in every project; only aitk projects without their own hook get the brief
 		}
 		if err != nil {
@@ -1124,12 +1123,16 @@ func mcpServerFor(root string, exec mcpserver.Exec) *mcp.Server {
 
 // pluginMCPYields reports whether the plugin's server should offer nothing: outside an aitk
 // project, or when the project or user already registers aitk's own server.
+// noConfig reports a repository without aitk.toml (not an aitk project, or a v1 one): the
+// plugin's hook stays out of it, and so do its brief and server.
+func noConfig(err error) bool {
+	var ae *apperr.Error
+	return errors.As(err, &ae) && (ae.Code == "E_NOT_A_PROJECT" || ae.Code == "E_NEEDS_MIGRATION")
+}
+
 func pluginMCPYields(root string) bool {
-	if _, err := project.Open(root); err != nil {
-		var ae *apperr.Error
-		if errors.As(err, &ae) && ae.Code == "E_NOT_A_PROJECT" {
-			return true
-		}
+	if _, err := project.Open(root); noConfig(err) {
+		return true
 	}
 	home, _ := os.UserHomeDir()
 	roots := []string{root}
