@@ -492,6 +492,11 @@ func Apply(cs []Change, backupDir string) error {
 func Configured(e Env) []string {
 	var out []string
 	for _, a := range all() {
+		if a.name == "claude-code" && plugin.EnabledForProject(e.Root) {
+			// The plugin is the setup; the project may hold no aitk file at all.
+			out = append(out, a.name)
+			continue
+		}
 		cs, err := a.project(e)
 		if err != nil {
 			continue
@@ -636,7 +641,18 @@ func claudeProject(e Env) ([]Change, error) {
 		if sp, sb := projectFile(e, ".claude/skills/aitk/SKILL.md"); len(sb) > 0 && bytes.Contains(sb, []byte("aitk")) {
 			cs = append(cs, Change{Path: sp, Rel: ".claude/skills/aitk/SKILL.md", What: "remove: the plugin brings the skill", before: sb, Delete: true})
 		}
-		cs = append(cs, projectCmds(e, ".claude/commands", "claude", projectCommands(e))...)
+		team := projectCommands(e)
+		cs = append(cs, projectCmds(e, ".claude/commands", "claude", team)...)
+		builtin := map[string]bool{}
+		for _, b := range slash.Builtins() {
+			builtin[b.Name] = true
+		}
+		for _, c := range team {
+			if name := plugin.CommandName(c.Name); builtin[c.Name] {
+				cs = append(cs, Change{Rel: slash.ProjectDir, What: "project command", note: true,
+					problem: fmt.Sprintf("%s: with the aitk plugin this no longer replaces the built-in; /%s and the plugin's /aitk:%s are both listed and aitk's skill points to /aitk:%s; rename it", c.Source, c.Name, name, name)})
+			}
+		}
 		return append(cs, commandWarnings(e)...), nil
 	}
 	var cs []Change

@@ -17,7 +17,7 @@ func TestProjectWithThePluginGetsNoClaudeFiles(t *testing.T) {
 	if len(cs) != 1 || cs[0].Rel != "CLAUDE.md" {
 		t.Fatalf("only the CLAUDE.md import: %+v", cs)
 	}
-	for _, rel := range []string{".mcp.json", ".claude/skills/aitk/SKILL.md", ".claude/commands/aitk-next.md"} {
+	for _, rel := range []string{".mcp.json", ".claude/skills/aitk/SKILL.md"} {
 		if _, err := os.Stat(filepath.Join(e.Root, rel)); err == nil {
 			t.Errorf("%s must not be written when the plugin brings it", rel)
 		}
@@ -65,7 +65,7 @@ func TestSetupWithThePluginRemovesUserCopies(t *testing.T) {
 	}
 }
 
-// Review: turning the plugin on removes the skill and commands aitk wrote before.
+// Review: turning the plugin on removes the skill aitk wrote before, not the team's commands.
 func TestEnablingThePluginRemovesOldProjectCopies(t *testing.T) {
 	e := env(t, "claude")
 	sync(t, e, false, "claude-code")
@@ -88,10 +88,36 @@ func TestEnablingThePluginRemovesOldProjectCopies(t *testing.T) {
 	if _, err := os.Stat(skill); !os.IsNotExist(err) {
 		t.Fatal("the plugin brings the skill: the project copy goes")
 	}
-	if left, _ := filepath.Glob(filepath.Join(e.Root, ".claude/commands/aitk-*.md")); len(left) != 0 {
-		t.Fatalf("generated commands go: %v", left)
-	}
 	if get(t, filepath.Join(e.Root, ".claude/commands/mine.md")) != "my own command\n" {
 		t.Fatal("hand-written commands stay")
+	}
+}
+
+// Review: doctor must still see Claude Code in a plugin project, before any sync wrote a file.
+func TestPluginProjectCountsAsConfigured(t *testing.T) {
+	e := env(t, "claude")
+	put(t, filepath.Join(e.Root, ".claude/settings.json"), enabled)
+	found := false
+	for _, n := range Configured(e) {
+		found = found || n == "claude-code"
+	}
+	if !found {
+		t.Fatalf("claude-code must count as set up: %v", Configured(e))
+	}
+}
+
+// Review: a team command named like a built-in no longer replaces the plugin's; say so.
+func TestPluginWarnsWhenATeamCommandShadowsABuiltin(t *testing.T) {
+	e := env(t, "claude")
+	put(t, filepath.Join(e.Root, ".claude/settings.json"), enabled)
+	put(t, filepath.Join(e.Root, "docs/ai/commands/aitk-next.md"), "---\ndescription: Our next\n---\nDo it.\n")
+	put(t, filepath.Join(e.Root, "docs/ai/commands/deploy-check.md"), "---\ndescription: Check a deploy\n---\nCheck it.\n")
+	put(t, filepath.Join(e.Root, "docs/ai/commands/aitk-ours.md"), "---\ndescription: Not a built-in\n---\nOurs.\n")
+	if _, err := Plan(e, []string{"claude-code"}, false); err != nil {
+		t.Fatal(err)
+	}
+	warns := Notes()
+	if len(warns) != 1 || !strings.Contains(warns[0], "aitk-next") || !strings.Contains(warns[0], "/aitk:next") {
+		t.Fatalf("one warning about aitk-next: %q", warns)
 	}
 }

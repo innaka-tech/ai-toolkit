@@ -6,7 +6,7 @@ profile: standard
 tags:
   - feature
 created: "2026-12-18T15:00:30Z"
-updated: "2026-12-18T15:24:52Z"
+updated: "2026-12-18T15:31:14Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -24,11 +24,16 @@ review:
       at: "2026-12-18T15:23:30Z"
       findings: 4
       tree: 01fb0bb3561b7adb9ec6da1650b9b07b8fe1a567acfa0b9999f443357cce3d32
+    - "n": 3
+      by: claude-code
+      at: "2026-12-18T15:29:24Z"
+      findings: 3
+      tree: 046c811296eb776fc00a308e08e4887ff9828f9eb801e63b6f9e26579efd834e
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 54687
+    duration_ms: 58620
     summary: |-
       …lkit/v2/internal/doctor	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/fsx	(cached)
@@ -38,11 +43,11 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.817s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.753s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.563s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.641s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
@@ -59,8 +64,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-18T15:24:52Z"
-    tree: 046c811296eb776fc00a308e08e4887ff9828f9eb801e63b6f9e26579efd834e
+    at: "2026-12-18T15:31:14Z"
+    tree: 796cfea79286e03fbc5c661693eebbe081b8dfec094f37db4fa41813b016bbbe
 ---
 
 ## Objective

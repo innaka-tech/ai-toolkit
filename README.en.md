@@ -155,7 +155,7 @@ claude plugin marketplace add innaka-tech/ai-toolkit
 claude plugin install aitk@innaka-tech
 ```
 
-- Commands are namespaced: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, and so on (not `/aitk-…`).
+- Commands are namespaced: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, and so on (not `/aitk-…`). A team command in `docs/ai/commands` named like a built-in (`aitk-next.md`) no longer replaces it; `aitk adapters sync` warns you to rename it.
 - Outside aitk projects the plugin's hook and MCP server stay silent and add no tools. This needs aitk 2.13.0 or later; an older binary still works without errors, but its MCP server lists tools in every repository.
 - After `claude plugin install`, run `aitk setup` once so the user-level skill, commands, and MCP server are removed (the plugin brings them).
 - For a whole team, enable it in the project's `.claude/settings.json`: `"enabledPlugins": {"aitk@innaka-tech": true}`; each person still runs `claude plugin install` once. While it is enabled there, `aitk adapters sync` writes only `CLAUDE.md` and the team's own commands from `docs/ai/commands` for Claude Code, and removes the old aitk skill from `.claude/skills`.
