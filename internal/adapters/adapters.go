@@ -17,6 +17,7 @@ import (
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/fsx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/plugin"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
 	"github.com/innaka-tech/ai-toolkit/v2/skills"
 )
@@ -625,6 +626,11 @@ func stdioEntry() map[string]any {
 }
 
 func claudeProject(e Env) ([]Change, error) {
+	if plugin.EnabledForProject(e.Root) {
+		// The team gets the hook, server, skill, and commands from the aitk plugin; the project
+		// only keeps CLAUDE.md importing AGENTS.md (the workflow and style rules).
+		return []Change{claudeImport(e)}, nil
+	}
 	var cs []Change
 	p, _ := projectFile(e, ".mcp.json")
 	c, err := jsonChange(p, ".mcp.json", "register aitk MCP server", false, setServer("mcpServers", stdioEntry()))
@@ -638,6 +644,15 @@ func claudeProject(e Env) ([]Change, error) {
 		return nil, err
 	}
 	cs = append(cs, c)
+	cs = append(cs, claudeImport(e))
+	sp, sb := projectFile(e, ".claude/skills/aitk/SKILL.md")
+	cs = append(cs, Change{Path: sp, Rel: ".claude/skills/aitk/SKILL.md", What: "Agent Skill: aitk workflow", before: sb, after: skills.AitkSkill})
+	cs = append(cs, projectCmds(e, ".claude/commands", "claude", projectCommands(e))...)
+	return append(cs, commandWarnings(e)...), nil
+}
+
+// claudeImport makes CLAUDE.md start with @AGENTS.md.
+func claudeImport(e Env) Change {
 	p, before := projectFile(e, "CLAUDE.md")
 	after := before
 	if !bytes.Contains(before, []byte("@AGENTS.md")) {
@@ -647,11 +662,7 @@ func claudeProject(e Env) ([]Change, error) {
 			after = append([]byte("@AGENTS.md\n\n"), before...)
 		}
 	}
-	cs = append(cs, Change{Path: p, Rel: "CLAUDE.md", What: "import AGENTS.md", before: before, after: after})
-	sp, sb := projectFile(e, ".claude/skills/aitk/SKILL.md")
-	cs = append(cs, Change{Path: sp, Rel: ".claude/skills/aitk/SKILL.md", What: "Agent Skill: aitk workflow", before: sb, after: skills.AitkSkill})
-	cs = append(cs, projectCmds(e, ".claude/commands", "claude", projectCommands(e))...)
-	return append(cs, commandWarnings(e)...), nil
+	return Change{Path: p, Rel: "CLAUDE.md", What: "import AGENTS.md", before: before, after: after}
 }
 
 func opencodeProject(e Env) ([]Change, error) {

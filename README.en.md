@@ -146,6 +146,21 @@ During an attempt aitk guards `aitk.toml`, other tasks' files, the fields that s
 
 One static binary, no runtime dependencies besides git. The script also installs [osv-scanner](https://google.github.io/osv-scanner/) for `aitk audit` (skip with `AITK_NO_SCANNER=1`; elsewhere run `aitk audit install`). Then run `aitk setup` once.
 
+### Claude Code plugin
+
+Claude Code users can install aitk as a plugin. It brings the skill, every slash command, a session hook that runs `aitk brief`, and the MCP server. The `aitk` binary is still installed one of the ways above: a plugin cannot install programs.
+
+```bash
+claude plugin marketplace add innaka-tech/ai-toolkit
+claude plugin install aitk@innaka-tech
+```
+
+- Commands are namespaced: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, and so on (not `/aitk-…`).
+- Outside aitk projects the plugin's hook and MCP server stay silent and add no tools.
+- For a whole team, enable it in the project's `.claude/settings.json`: `"enabledPlugins": {"aitk@innaka-tech": true}`; each person still runs `claude plugin install` once. While it is enabled there, `aitk adapters sync` writes no Claude Code files besides `CLAUDE.md`.
+- When the plugin is enabled in your own settings, `aitk setup` removes the user-level skill, commands, and MCP server so nothing is listed twice.
+- A project's existing hook and MCP server keep working; the plugin yields so nothing runs twice.
+
 ## Documentation
 
 - [Tutorial: your first project in 10 minutes](docs/tutorial.md)

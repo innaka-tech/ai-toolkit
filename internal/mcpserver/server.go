@@ -52,6 +52,12 @@ func serverInstructions(root string) string {
 	return instructions + "\nHow to work and talk in this project (aitk.toml [assistant]):\n- " + strings.Join(rules, "\n- ")
 }
 
+// Empty is a server with no tools and no instructions, for the Claude Code plugin where aitk
+// does not apply or another aitk server already serves the project.
+func Empty(version string) *mcp.Server {
+	return mcp.NewServer(&mcp.Implementation{Name: "aitk", Title: "aitk", Version: version}, nil)
+}
+
 // New builds the server for the project at root.
 func New(root, version string, exec Exec) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "aitk", Title: "aitk", Version: version}, &mcp.ServerOptions{Instructions: serverInstructions(root)})

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "aitk": {
+      "args": [
+        "mcp",
+        "--plugin"
+      ],
+      "command": "aitk"
+    }
+  }
+}

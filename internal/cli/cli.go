@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/adapters"
@@ -33,6 +34,7 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/migrate"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/ops"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/plugin"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/plugins"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/schema"
@@ -422,8 +424,15 @@ func (a *app) briefCmd() *cobra.Command {
 	c := &cobra.Command{Use: "brief", Short: "Print the bounded session brief: start every session here", Args: cobra.NoArgs}
 	c.Flags().IntVar(&budget, "budget", 0, "token budget (default: brief.budget or 4000)")
 	c.Flags().StringVar(&id, "task", "", "brief for this task instead of the active one")
+	var fromPlugin bool
+	c.Flags().BoolVar(&fromPlugin, "plugin", false, "run as the Claude Code plugin's session hook: print nothing outside an aitk project or when the project's own hook runs the brief")
+	c.Flags().MarkHidden("plugin")
 	c.RunE = a.wrap(func(*cobra.Command, []string) (*result, error) {
 		p, err := a.open()
+		var ae *apperr.Error
+		if fromPlugin && (err != nil && errors.As(err, &ae) && ae.Code == "E_NOT_A_PROJECT" || err == nil && plugin.ProjectRunsBrief(p.Root)) {
+			return &result{}, nil // the plugin is on in every project; only aitk projects without their own hook get the brief
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1077,6 +1086,9 @@ func (a *app) mcpCmd() *cobra.Command {
 	var addr string
 	c := &cobra.Command{Use: "mcp", Short: "Serve aitk over the Model Context Protocol (stdio by default)", Args: cobra.NoArgs}
 	c.Flags().StringVar(&addr, "http", "", "serve streamable HTTP on this address (e.g. 127.0.0.1:8770) instead of stdio")
+	var fromPlugin bool
+	c.Flags().BoolVar(&fromPlugin, "plugin", false, "run as the Claude Code plugin's server: no tools outside an aitk project or when Claude Code already starts aitk's own server")
+	c.Flags().MarkHidden("plugin")
 	c.RunE = func(cmd *cobra.Command, _ []string) error {
 		// Serve even outside an aitk project (e.g. registered globally): each tool then
 		// returns E_NOT_A_PROJECT with its fix instead of the server failing to start.
@@ -1088,7 +1100,12 @@ func (a *app) mcpCmd() *cobra.Command {
 			root = p.Root
 		}
 		exec := func(args []string, stdout, stderr *bytes.Buffer) int { return Execute(args, stdout, stderr) }
-		s := mcpserver.New(root, Version, exec)
+		var s *mcp.Server
+		if fromPlugin && pluginMCPYields(root) {
+			s = mcpserver.Empty(Version) // the plugin is on in every project: stay out of the tool list
+		} else {
+			s = mcpserver.New(root, Version, exec)
+		}
 		var err error
 		if addr != "" {
 			err = mcpserver.ServeHTTP(addr, s)
@@ -1101,6 +1118,19 @@ func (a *app) mcpCmd() *cobra.Command {
 		return nil
 	}
 	return c
+}
+
+// pluginMCPYields reports whether the plugin's server should offer nothing: outside an aitk
+// project, or when the project or user already registers aitk's own server.
+func pluginMCPYields(root string) bool {
+	if _, err := project.Open(root); err != nil {
+		var ae *apperr.Error
+		if errors.As(err, &ae) && ae.Code == "E_NOT_A_PROJECT" {
+			return true
+		}
+	}
+	home, _ := os.UserHomeDir()
+	return plugin.HasOwnMCP(root, home)
 }
 
 // adapterEnv is the machine plus the project's style rules, so every adapter run keeps the

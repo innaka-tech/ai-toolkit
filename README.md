@@ -233,6 +233,21 @@ Selama satu attempt, aitk menjaga `aitk.toml`, file task lain, field yang menent
 
 Satu binary statis, tanpa dependensi runtime selain git. Skrip juga memasang [osv-scanner](https://google.github.io/osv-scanner/) untuk `aitk audit` (lewati dengan `AITK_NO_SCANNER=1`; di tempat lain jalankan `aitk audit install`). Lalu jalankan `aitk setup` sekali.
 
+### Plugin Claude Code
+
+Pengguna Claude Code bisa memasang aitk sebagai plugin. Plugin membawa skill, semua slash command, hook sesi yang menjalankan `aitk brief`, dan server MCP. Binary `aitk` tetap dipasang dengan salah satu cara di atas, karena plugin tidak bisa memasang program.
+
+```bash
+claude plugin marketplace add innaka-tech/ai-toolkit
+claude plugin install aitk@innaka-tech
+```
+
+- Nama command jadi ber-namespace: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, dan seterusnya (bukan `/aitk-…`).
+- Di luar proyek aitk, hook dan server MCP plugin diam dan tidak menambah tool.
+- Untuk seluruh tim, aktifkan di `.claude/settings.json` proyek: `"enabledPlugins": {"aitk@innaka-tech": true}`. Tiap orang tetap menjalankan `claude plugin install` sekali. Selama plugin aktif di sana, `aitk adapters sync` tidak lagi menulis file Claude Code selain `CLAUDE.md`.
+- Bila plugin aktif di setelan pribadi Anda, `aitk setup` menghapus salinan skill, command, dan server MCP tingkat user supaya tidak dobel.
+- Hook dan server MCP dari file proyek lama tetap jalan; plugin mengalah supaya tidak ada yang berjalan dua kali.
+
 ## Dokumentasi
 
 Dokumentasi rinci masih berbahasa Inggris.

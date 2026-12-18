@@ -194,7 +194,16 @@ func yamlQuote(s string) string {
 	return strings.TrimSpace(string(b))
 }
 
+// Markdown renders c as a Claude Code command file whose generated-by note is the given text.
+func Markdown(c Command, noteText string) []byte {
+	return mdFrontNote([][2]string{{"description", c.Description}, {"argument-hint", c.ArgHint}}, noteText, c.Body)
+}
+
 func mdFront(fields [][2]string, c Command, body string) []byte {
+	return mdFrontNote(fields, note(c), body)
+}
+
+func mdFrontNote(fields [][2]string, noteText string, body string) []byte {
 	var b strings.Builder
 	b.WriteString("---\n")
 	for _, f := range fields {
@@ -202,7 +211,7 @@ func mdFront(fields [][2]string, c Command, body string) []byte {
 			fmt.Fprintf(&b, "%s: %s\n", f[0], yamlQuote(f[1]))
 		}
 	}
-	b.WriteString("---\n<!-- " + note(c) + " -->\n\n" + body)
+	b.WriteString("---\n<!-- " + noteText + " -->\n\n" + body)
 	return []byte(b.String())
 }
 
