@@ -40,7 +40,7 @@ The repository is also a Claude Code plugin marketplace (`.claude-plugin/marketp
 
 | Part | File | Behaviour |
 |---|---|---|
-| Skill | `skills/aitk/SKILL.md` | the embedded skill, mentions rewritten to `/aitk:<name>` and the MCP tools named `mcp__plugin_aitk_aitk__*` (or `mcp__aitk__*` where an aitk server is set up without the plugin (project `.mcp.json` or `claude mcp add`) and not declined) |
+| Skill | `skills/aitk/SKILL.md` | the embedded skill, mentions rewritten to `/aitk:<name>` and the MCP tools named `mcp__plugin_aitk_aitk__*` (or `mcp__aitk__*` when a server set up without the plugin serves them, as the yield rules below decide) |
 | Commands | `commands/<name>.md` | every built-in command; `aitk-` is dropped because the plugin namespaces it (`/aitk:lean`) |
 | Hook | `hooks/hooks.json` | `SessionStart` (`startup\|resume\|compact`): only when the git root has `aitk.toml`, `AITK_PLUGIN=1 aitk brief` if `aitk` is on PATH, else a one-line install hint |
 | MCP | `.mcp.json` | `aitk mcp` with `AITK_PLUGIN=1` |
