@@ -1121,8 +1121,6 @@ func mcpServerFor(root string, exec mcpserver.Exec) *mcp.Server {
 	return mcpserver.New(root, Version, exec)
 }
 
-// pluginMCPYields reports whether the plugin's server should offer nothing: outside an aitk
-// project, or when the project or user already registers aitk's own server.
 // noConfig reports a repository without aitk.toml (not an aitk project, or a v1 one): the
 // plugin's hook stays out of it, and so do its brief and server.
 func noConfig(err error) bool {
@@ -1130,6 +1128,8 @@ func noConfig(err error) bool {
 	return errors.As(err, &ae) && (ae.Code == "E_NOT_A_PROJECT" || ae.Code == "E_NEEDS_MIGRATION")
 }
 
+// pluginMCPYields reports whether the plugin's server should offer nothing: outside an aitk
+// project, or when the project or user already registers aitk's own server.
 func pluginMCPYields(root string) bool {
 	if _, err := project.Open(root); noConfig(err) {
 		return true
