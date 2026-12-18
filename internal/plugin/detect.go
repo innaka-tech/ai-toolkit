@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -25,6 +26,7 @@ func userConfig(home string) string {
 
 func readJSON(path string, v any) bool {
 	b, err := os.ReadFile(path)
+	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")) // a BOM, as jsonedit (sync) accepts it
 	return err == nil && json.Unmarshal(b, v) == nil
 }
 

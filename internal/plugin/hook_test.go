@@ -92,3 +92,13 @@ func TestProjectRunsBriefMatchesSync(t *testing.T) {
 		}
 	}
 }
+
+// Review: a settings file saved with a BOM (some Windows editors) reads as sync reads it.
+func TestSettingsWithABOM(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".claude"), 0o755)
+	os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte("\xef\xbb\xbf"+`{"enabledPlugins":{"aitk@innaka-tech":true},"hooks":{"SessionStart":[{"hooks":[{"command":"aitk brief"}]}]}}`), 0o644)
+	if !ProjectRunsBrief(root) || !EnabledForProject(root) {
+		t.Fatal("a BOM must not hide the hook or the plugin setting")
+	}
+}
