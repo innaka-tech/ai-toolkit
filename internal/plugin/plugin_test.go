@@ -60,3 +60,11 @@ func TestWriteRemovesStaleCommands(t *testing.T) {
 		t.Fatal("nothing stale after Write")
 	}
 }
+
+// Review: Claude Code prefixes a plugin's server tools; the skill names both forms.
+func TestPluginSkillNamesThePluginTools(t *testing.T) {
+	skill := string(Files()[Dir+"/skills/aitk/SKILL.md"])
+	if !strings.Contains(skill, "mcp__plugin_aitk_aitk__*") || !strings.Contains(skill, "mcp__aitk__*") {
+		t.Fatalf("both tool prefixes: %s", skill)
+	}
+}
