@@ -1182,10 +1182,20 @@ func (a *app) adaptersCmd() *cobra.Command {
 			}
 			b.WriteString("done. Make sure `aitk` is on PATH for every tool; commit the project files so teammates get them.")
 		}
+		// Notes are the user's own choices (a file of theirs with our name, a team command named
+		// like a built-in): not pending changes, but worth seeing once.
+		notes := adapters.Notes()
+		for _, n := range notes {
+			b.WriteString("\nnote: " + n)
+		}
 		if cs == nil {
 			cs = []adapters.Change{}
 		}
-		return &result{data: map[string]any{"changes": cs, "skipped": skipped, "dry_run": dry}, human: b.String(), warnings: skipWarns}, nil
+		data := map[string]any{"changes": cs, "skipped": skipped, "dry_run": dry}
+		if len(notes) > 0 {
+			data["notes"] = notes
+		}
+		return &result{data: data, human: b.String(), warnings: skipWarns}, nil
 	})
 	doc := &cobra.Command{Use: "doctor", Short: "Report which tools are installed and whether their adapters are current", Args: cobra.NoArgs}
 	doc.Flags().BoolVar(&global, "global", false, "include user-level config")

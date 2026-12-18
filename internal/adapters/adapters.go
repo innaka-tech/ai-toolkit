@@ -630,7 +630,36 @@ func stdioEntry() map[string]any {
 	return map[string]any{"command": mcpCommand[0], "args": mcpCommand[1:]}
 }
 
+// shadowWarnings flag team commands named like a built-in: with the plugin the built-in is
+// /aitk:<name> and the team's copy no longer replaces it.
+func shadowWarnings(team []slash.Command) []Change {
+	builtin := map[string]bool{}
+	for _, b := range slash.Builtins() {
+		builtin[b.Name] = true
+	}
+	var out []Change
+	for _, c := range team {
+		if name := plugin.CommandName(c.Name); builtin[c.Name] {
+			out = append(out, Change{Rel: slash.ProjectDir, What: "project command", note: true,
+				problem: fmt.Sprintf("%s: with the aitk plugin this no longer replaces the built-in; /%s and the plugin's /aitk:%s are both listed and aitk's skill points to /aitk:%s; rename it", c.Source, c.Name, name, name)})
+		}
+	}
+	return out
+}
+
 func claudeProject(e Env) ([]Change, error) {
+	if !plugin.EnabledForProject(e.Root) && plugin.EnabledForUser(e.Home) {
+		// The plugin is on for this user only. The project's files are the team's, so they stay
+		// for teammates without it, but this user sees the skill twice; say how to settle it.
+		cs, err := claudeFiles(e)
+		cs = append(cs, Change{Rel: ".claude/settings.json", What: "aitk plugin", note: true,
+			problem: "the aitk plugin is on for you but not for this project: its skill is listed next to the project's, which points to /aitk-<name> commands the plugin names /aitk:<name>; add \"aitk@innaka-tech\": true to enabledPlugins here so sync drops the project copies"})
+		return append(cs, shadowWarnings(projectCommands(e))...), err
+	}
+	return claudeFiles(e)
+}
+
+func claudeFiles(e Env) ([]Change, error) {
 	if plugin.EnabledForProject(e.Root) {
 		// The team gets the hook, server, skill, and commands from the aitk plugin; the project
 		// keeps CLAUDE.md importing AGENTS.md (the workflow and style rules) and the team's own
@@ -643,16 +672,7 @@ func claudeProject(e Env) ([]Change, error) {
 		}
 		team := projectCommands(e)
 		cs = append(cs, projectCmds(e, ".claude/commands", "claude", team)...)
-		builtin := map[string]bool{}
-		for _, b := range slash.Builtins() {
-			builtin[b.Name] = true
-		}
-		for _, c := range team {
-			if name := plugin.CommandName(c.Name); builtin[c.Name] {
-				cs = append(cs, Change{Rel: slash.ProjectDir, What: "project command", note: true,
-					problem: fmt.Sprintf("%s: with the aitk plugin this no longer replaces the built-in; /%s and the plugin's /aitk:%s are both listed and aitk's skill points to /aitk:%s; rename it", c.Source, c.Name, name, name)})
-			}
-		}
+		cs = append(cs, shadowWarnings(team)...)
 		return append(cs, commandWarnings(e)...), nil
 	}
 	var cs []Change

@@ -121,3 +121,34 @@ func TestPluginWarnsWhenATeamCommandShadowsABuiltin(t *testing.T) {
 		t.Fatalf("one warning about aitk-next: %q", warns)
 	}
 }
+
+// Review: the plugin on for the user only. The project's files are the team's, so they stay,
+// but sync says the skill is doubled and a team command shadows a built-in.
+func TestUserOnlyPluginWarnsInTheProject(t *testing.T) {
+	e := env(t, "claude")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	put(t, filepath.Join(e.Home, ".claude/settings.json"), enabled)
+	put(t, filepath.Join(e.Root, "docs/ai/commands/aitk-next.md"), "---\ndescription: Our next\n---\nDo it.\n")
+	cs, err := Plan(e, []string{"claude-code"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := false
+	for _, c := range cs {
+		skill = skill || c.Rel == ".claude/skills/aitk/SKILL.md"
+	}
+	if !skill {
+		t.Fatal("teammates without the plugin still need the project skill")
+	}
+	warns := strings.Join(Notes(), "\n")
+	if !strings.Contains(warns, "enabledPlugins") || !strings.Contains(warns, "/aitk:next") {
+		t.Fatalf("warn about the doubled skill and the shadowed built-in: %q", warns)
+	}
+	put(t, filepath.Join(e.Home, ".claude/settings.json"), `{}`)
+	if _, err := Plan(e, []string{"claude-code"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := Notes(); len(n) != 0 {
+		t.Fatalf("no plugin, no warning: %q", n)
+	}
+}

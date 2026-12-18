@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -94,5 +95,24 @@ func TestPluginServerClearsTheMarker(t *testing.T) {
 	mcpServerFor(dir, nil)
 	if os.Getenv("AITK_PLUGIN") != "" {
 		t.Fatal("AITK_PLUGIN must be cleared before the tools run")
+	}
+}
+
+// Review: sync's notes (a team command shadowing a built-in) were computed but never shown.
+func TestSyncShowsNotes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	dir := repo(t)
+	mustOK(t, aitk(t, dir, "init", "--no-adapters"))
+	write(t, dir, ".claude/settings.json", `{"enabledPlugins":{"aitk@innaka-tech":true}}`)
+	write(t, dir, "docs/ai/commands/aitk-next.md", "---\ndescription: Our next\n---\nDo it.\n")
+	r := aitk(t, dir, "adapters", "sync", "--tool", "claude-code")
+	mustOK(t, r)
+	data, _ := r.env["data"].(map[string]any)
+	notes, _ := data["notes"].([]any)
+	if len(notes) != 1 || !strings.Contains(notes[0].(string), "/aitk:next") {
+		t.Fatalf("one note about the shadowed built-in: %v", data)
 	}
 }

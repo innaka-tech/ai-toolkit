@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 - Claude Code plugin: this repository is a plugin marketplace (`claude plugin marketplace add innaka-tech/ai-toolkit`, then `claude plugin install aitk@innaka-tech`). The plugin in `plugins/aitk` brings the aitk skill, every built-in command as `/aitk:<name>`, a `SessionStart` hook running `aitk brief`, and the MCP server; it is generated from the embedded commands and skill (`go run ./cmd/aitk __plugin`), and a test fails when it is stale. The hook and server stay silent outside aitk projects and yield to a project's or user's own aitk hook and server. With the plugin enabled in a project's `.claude/settings.json`, `aitk adapters sync` writes only `CLAUDE.md` and the team's own commands for Claude Code and removes the old aitk skill; enabled in the user's settings, `aitk setup` removes the user-level skill, commands, and MCP server. The `aitk` binary is still needed on PATH.
 
+### Fixed
+- `aitk adapters sync` now prints its notes (`note:` lines, `data.notes` in `--json`): a command file of yours left alone, an invalid project command, a team command named like a built-in when the plugin is on, and the plugin enabled for you but not for the project. They were computed but never shown.
+
 ## [2.12.0] - 2026-12-18
 
 Character and talk rules now reach every AI tool and model, and strict review can use a fresh session of the same tool. After upgrading, run `aitk doctor --fix` once in each project and commit: it adds the style block to AGENTS.md and the rules to the tool rule files.

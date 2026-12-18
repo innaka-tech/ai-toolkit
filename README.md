@@ -243,8 +243,8 @@ claude plugin install aitk@innaka-tech
 ```
 
 - Nama command jadi ber-namespace: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, dan seterusnya (bukan `/aitk-…`). Command tim di `docs/ai/commands` yang bernama sama dengan bawaan (`aitk-next.md`) tidak lagi menggantikannya; `aitk adapters sync` memberi peringatan supaya diganti nama.
-- Di luar proyek aitk, hook dan server MCP plugin diam dan tidak menambah tool. Butuh aitk 2.13.0 atau lebih baru; binary lama tetap jalan tanpa error, tapi server MCP-nya menampilkan tool di semua repo.
-- Setelah `claude plugin install`, jalankan `aitk setup` sekali supaya salinan skill, command, dan server MCP tingkat user dihapus (plugin sudah membawanya).
+- Di luar proyek aitk, hook dan server MCP plugin diam dan tidak menambah tool. Butuh aitk 2.13.0 atau lebih baru; binary lama tetap jalan tanpa error, tapi server MCP-nya menampilkan tool di semua repo, dan di proyek yang sudah punya hook `aitk brief` sendiri brief muncul dua kali.
+- Setelah `claude plugin install`, jalankan `aitk setup` sekali supaya salinan skill, command, dan server MCP tingkat user dihapus (plugin sudah membawanya). Di proyek yang belum mengaktifkan plugin, skill proyek tetap ditulis untuk rekan tim tanpa plugin; `aitk adapters sync` memberi catatan bahwa skill tampil dua kali dan menyarankan mengaktifkannya untuk proyek.
 - Untuk seluruh tim, aktifkan di `.claude/settings.json` proyek: `"enabledPlugins": {"aitk@innaka-tech": true}`. Tiap orang tetap menjalankan `claude plugin install` sekali. Selama plugin aktif di sana, `aitk adapters sync` hanya menulis `CLAUDE.md` dan command tim sendiri dari `docs/ai/commands` untuk Claude Code, dan menghapus skill aitk lama di `.claude/skills`.
 - Hook dan server MCP dari file proyek lama tetap jalan; plugin mengalah supaya tidak ada yang berjalan dua kali.
 
