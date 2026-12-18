@@ -46,3 +46,37 @@ func TestHookWithoutAndWithTheBinary(t *testing.T) {
 		t.Fatalf("aitk on PATH, not an aitk repo: never run it: %q", out)
 	}
 }
+
+// Review: the hook looks for aitk.toml at the git root, so a session opened in a subfolder
+// still gets the brief, and a nested folder with no git root of its own is judged by itself.
+func TestHookUsesTheGitRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell")
+	}
+	sh, _ := exec.LookPath("sh")
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	os.Symlink(sh, filepath.Join(bin, "sh"))
+	os.Symlink(git, filepath.Join(bin, "git"))
+	os.WriteFile(filepath.Join(bin, "aitk"), []byte("#!/bin/sh\necho \"called $*\"\n"), 0o755)
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	os.WriteFile(filepath.Join(repo, "aitk.toml"), nil, 0o644)
+	sub := filepath.Join(repo, "web", "src")
+	os.MkdirAll(sub, 0o755)
+	if out := runHook(t, sub, bin); strings.TrimSpace(out) != "called -C "+sub+" brief" {
+		t.Fatalf("a subfolder of an aitk repo gets the brief: %q", out)
+	}
+	other := t.TempDir()
+	exec.Command("git", "init", "-q", other).Run()
+	os.MkdirAll(filepath.Join(other, "x"), 0o755)
+	os.WriteFile(filepath.Join(other, "x", "aitk.toml"), nil, 0o644)
+	if out := runHook(t, filepath.Join(other, "x"), bin); out != "" {
+		t.Fatalf("aitk.toml below the git root is not an aitk repo: %q", out)
+	}
+}

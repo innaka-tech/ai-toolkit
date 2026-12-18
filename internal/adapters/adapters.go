@@ -648,7 +648,7 @@ func shadowWarnings(team []slash.Command) []Change {
 }
 
 func claudeProject(e Env) ([]Change, error) {
-	if !plugin.EnabledForProject(e.Root) && plugin.EnabledHere(e.Root, e.Home) {
+	if !plugin.ProjectDecides(e.Root) && plugin.EnabledHere(e.Root, e.Home) {
 		// The plugin is on for this user only (user or local settings). The project's files are the team's, so they stay
 		// for teammates without it, but this user sees the skill twice; say how to settle it.
 		cs, err := claudeFiles(e)

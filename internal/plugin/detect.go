@@ -50,6 +50,13 @@ func EnabledForProject(root string) bool {
 	return enabledIn(filepath.Join(root, ".claude", "settings.json"))
 }
 
+// ProjectDecides reports whether the project's committed settings set the plugin either way:
+// the team's choice, which advice to change it must not override.
+func ProjectDecides(root string) bool {
+	_, set := setting(filepath.Join(root, ".claude", "settings.json"))
+	return set
+}
+
 // EnabledForUser reports whether the user's own settings enable the plugin.
 func EnabledForUser(home string) bool { return enabledIn(userSettings(home)) }
 

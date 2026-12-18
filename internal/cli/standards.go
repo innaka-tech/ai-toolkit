@@ -95,7 +95,7 @@ func (a *app) slopCmd() *cobra.Command {
 		if len(hits) == 0 {
 			b.WriteString("no AI-slop found\n")
 		} else {
-			fmt.Fprintf(&b, "%d hit(s); fix them or run /aitk-deslop fix\n", len(hits))
+			fmt.Fprintf(&b, "%d hit(s); fix them or run /aitk-deslop fix (/aitk:deslop fix with the Claude Code plugin)\n", len(hits))
 		}
 		if hits == nil {
 			hits = []slop.Hit{}

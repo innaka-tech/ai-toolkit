@@ -166,6 +166,14 @@ func TestUserOnlyNoteFollowsTheEffectiveSetting(t *testing.T) {
 	if n := Notes(); len(n) != 0 {
 		t.Fatalf("the project turned it off: no note: %q", n)
 	}
+	put(t, filepath.Join(e.Root, ".claude/settings.local.json"), enabled)
+	if _, err := Plan(e, []string{"claude-code"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := Notes(); len(n) != 0 {
+		t.Fatalf("on locally, but the team said false: do not ask to turn it on: %q", n)
+	}
+	os.Remove(filepath.Join(e.Root, ".claude/settings.local.json"))
 	put(t, filepath.Join(e.Home, ".claude/settings.json"), `{}`)
 	put(t, filepath.Join(e.Root, ".claude/settings.json"), `{}`)
 	put(t, filepath.Join(e.Root, ".claude/settings.local.json"), enabled)
