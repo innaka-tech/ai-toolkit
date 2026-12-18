@@ -14,3 +14,4 @@
 - Everything aitk generates for AI tools must be Managed, or installing it makes the next task look standard and the check stale. <!-- aitk:k date=2026-11-28 task=T-cc2p -->
 - Turn new safety behaviour on by default through the absent key, not by writing the key: older aitk rejects unknown keys (E_SCHEMA), but ignores a key that is not there. <!-- aitk:k date=2026-11-28 task=T-3bp7 -->
 - Review independen satu alat tidak bisa diverifikasi aitk; jadi harus opt-in pemilik proyek dan selalu tercatat terang (independent: true), tidak pernah menyamar sebagai alat lain. <!-- aitk:k date=2026-12-07 task=T-xq1v -->
+- Rules that must reach every model go into the files each tool loads on its own, not only aitk brief: weaker models skip the brief. Committed files take aitk.toml only; per-person AITK_* overrides apply only in brief and MCP. <!-- aitk:k date=2026-12-17 task=T-7zy8 tags=feature -->

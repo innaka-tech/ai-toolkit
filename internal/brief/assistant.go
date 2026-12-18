@@ -8,6 +8,7 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/profile"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/slop"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/task"
 )
 
@@ -19,27 +20,9 @@ type Persona struct {
 }
 
 // characterRules turn [assistant] character and talk into brief rules, so every agent session
-// gets them without a slash command.
+// gets them without a slash command. Here the per-person AITK_* overrides apply.
 func characterRules(c project.Config) []string {
-	var r []string
-	switch c.CharacterMode() {
-	case "lite":
-		r = append(r, "Character lite: build what was asked; name a smaller option in one line and let the user choose (aitk standards character).")
-	case "full":
-		r = append(r, "Smallest change that fully works; never cut validation, error handling, security, or what was asked (aitk standards character).")
-	case "ultra":
-		r = append(r, "Character ultra: challenge the request first and push back, with reasons, on any part the need does not justify; then the smallest change that fully works, never cutting safety (aitk standards character).")
-	}
-	if c.CharacterMode() != "off" {
-		r = append(r, "Correct defects you find: fix in scope test-first, otherwise file a task. End with Skipped: and Risk: lines.")
-	}
-	switch c.TalkMode() {
-	case "lite":
-		r = append(r, "Talk lite: terse full sentences, one line per point, no filler. Never shorten code, commands, paths, errors, warnings, questions for the user, or Skipped/Risk.")
-	case "caveman":
-		r = append(r, "Talk caveman: short blunt sentences, no filler, fragments fine. Never shorten code, commands, paths, errors, warnings, questions for the user, or Skipped/Risk.")
-	}
-	return r
+	return style.Rules(c.CharacterMode(), c.TalkMode())
 }
 
 // pickPersonas chooses the personas the active task needs. Signals are deliberately simple and

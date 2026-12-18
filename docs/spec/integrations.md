@@ -21,14 +21,14 @@
 | Qwen Code | `.qwen/settings.json` `context.fileName` includes `AGENTS.md` | `.qwen/settings.json` `mcpServers.aitk` | — |
 | Amp, Zed, Jules, Factory, others | `AGENTS.md` (native) | — | git hooks only |
 
-Rule files for tools other than Claude Code, Codex, OpenCode, and Gemini carry one short pointer to the AGENTS.md block (`adapters.Pointer`), so the workflow has one source of truth. `--tool all` writes every tool's files regardless of detection.
+Rule files for tools other than Claude Code, Codex, OpenCode, and Gemini carry one short pointer to the AGENTS.md block (`adapters.Pointer`), so the workflow has one source of truth. Every sync also writes the project's character and talk rules (`aitk.toml [assistant]`, without the per-person `AITK_*` overrides) into those rule files and into a separate style block in `AGENTS.md` (`<!-- aitk:style:begin -->` … `<!-- aitk:style:end -->`, after the protocol block; removed when there are no rules), shown as `agents-md` in `aitk adapters sync`/`doctor`. The MCP server's instructions carry the same rules with the overrides applied (docs/how-to/assistant.md). `--tool all` writes every tool's files regardless of detection.
 
 Rules:
 
 - Tools are detected by their executable on PATH, their project directory, or (Copilot, Cline, Roo Code) their editor extension; `--tool` selects explicitly.
 - Project files are written in the repository (reviewable in `git diff`, shared with teammates on commit). User-level files change only with `--global` and are copied to `$XDG_STATE_HOME/aitk/backups/<timestamp>/` first.
 - JSON configs are edited key by key: other keys, their order, and their values are preserved; aitk only owns the `aitk` server entry and its own `aitk brief` hook. Files that are not plain JSON (e.g. JSONC with comments) are refused with an explanation, never rewritten.
-- Text files: aitk writes only between its markers (`<!-- aitk:begin v=2 -->`, `<!-- aitk:pointer:begin -->`, `<!-- aitk:global:begin -->`, `# aitk:begin`) or files it owns (`.kiro/steering/aitk.md`, `.cursor/rules/aitk.mdc`, `.windsurf/rules/aitk.md`, `.roo/rules/aitk.md`, `.clinerules/aitk.md`).
+- Text files: aitk writes only between its markers (`<!-- aitk:begin v=2 -->`, `<!-- aitk:style:begin -->`, `<!-- aitk:pointer:begin -->`, `<!-- aitk:global:begin -->`, `# aitk:begin`) or files it owns (`.kiro/steering/aitk.md`, `.cursor/rules/aitk.mdc`, `.windsurf/rules/aitk.md`, `.roo/rules/aitk.md`, `.clinerules/aitk.md`).
 - Re-running with no changes MUST be a no-op. `aitk adapters doctor` reports tools whose adapters are missing or outdated, and warns when `aitk` is not on PATH.
 - Each adapter has fixture tests: existing user config, expected result, and a no-op re-run.
 - Secrets are never written by adapters.
