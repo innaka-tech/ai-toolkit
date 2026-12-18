@@ -248,7 +248,7 @@ v2 adalah penulisan ulang toolkit bash v1 (masih tersedia di tag [`v1.0.0`](http
 
 - **Migrasi v2**: divalidasi pada 24 proyek v1 sungguhan. Semua termigrasi tanpa kehilangan data, `aitk doctor` melaporkan nol error, dan setiap brief muat dalam 4k token dan tampil dalam sekitar 100 ms.
 - **Run otonom**: divalidasi langsung dengan Claude Code dan Codex, yang menyelesaikan task sungguhan lewat `aitk run`, termasuk bug fix dengan test regresi.
-- **Review**: fitur otonom melewati tiga putaran review independen ditambah pass oleh Codex dan OpenCode. Di v2.11, review sampai 0 melewati 27 putaran review independen sampai nol temuan, dan pengamanan `aitk run` melewati sembilan putaran security review; setiap perbaikan punya test regresi yang gagal tanpa perbaikannya.
+- **Review**: fitur otonom melewati tiga putaran review independen ditambah pass oleh Codex dan OpenCode. Di v2.11, review sampai 0 melewati 27 putaran review independen sampai nol temuan, dan pengamanan `aitk run` melewati sembilan putaran security review; setiap perbaikan punya test regresi yang gagal tanpa perbaikannya. Di v2.12, aturan karakter dan gaya bicara di semua tool melewati tujuh putaran review independen sampai nol temuan.
 - **CI**: seluruh test suite berjalan dengan race detector di Linux, macOS, dan Windows.
 - **Dogfooding**: aitk dikembangkan dengan aitk.
 
