@@ -1095,14 +1095,7 @@ func (a *app) mcpCmd() *cobra.Command {
 			root = p.Root
 		}
 		exec := func(args []string, stdout, stderr *bytes.Buffer) int { return Execute(args, stdout, stderr) }
-		var s *mcp.Server
-		yield := plugin.Active() && pluginMCPYields(root) // started by the Claude Code plugin (AITK_PLUGIN=1)
-		os.Unsetenv(plugin.Env)                           // the tools (brief among them) must not see it
-		if yield {
-			s = mcpserver.Empty(Version) // the plugin is on in every project: stay out of the tool list
-		} else {
-			s = mcpserver.New(root, Version, exec)
-		}
+		s := mcpServerFor(root, exec)
 		var err error
 		if addr != "" {
 			err = mcpserver.ServeHTTP(addr, s)
@@ -1115,6 +1108,18 @@ func (a *app) mcpCmd() *cobra.Command {
 		return nil
 	}
 	return c
+}
+
+// mcpServerFor builds the server. Started by the Claude Code plugin (AITK_PLUGIN=1), it offers
+// nothing where aitk does not apply or already runs, and clears the variable so the tools
+// (brief among them) behave as usual.
+func mcpServerFor(root string, exec mcpserver.Exec) *mcp.Server {
+	yield := plugin.Active() && pluginMCPYields(root)
+	os.Unsetenv(plugin.Env)
+	if yield {
+		return mcpserver.Empty(Version)
+	}
+	return mcpserver.New(root, Version, exec)
 }
 
 // pluginMCPYields reports whether the plugin's server should offer nothing: outside an aitk

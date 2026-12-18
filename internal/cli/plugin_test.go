@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -87,10 +86,13 @@ func TestPluginMCPYieldsInAWorktree(t *testing.T) {
 	}
 }
 
-// Review: the plugin's server unsets AITK_PLUGIN, so its brief tool is never the quiet one.
-func TestPluginEnvDoesNotReachTheTools(t *testing.T) {
-	src := read(t, "../..", "internal/cli/cli.go")
-	if !strings.Contains(src, "os.Unsetenv(plugin.Env)") {
-		t.Fatal("mcp must clear AITK_PLUGIN before serving tools")
+// Review: the plugin's server clears AITK_PLUGIN, so its brief tool is never the quiet one.
+func TestPluginServerClearsTheMarker(t *testing.T) {
+	dir := repo(t)
+	mustOK(t, aitk(t, dir, "init", "--no-adapters"))
+	t.Setenv("AITK_PLUGIN", "1")
+	mcpServerFor(dir, nil)
+	if os.Getenv("AITK_PLUGIN") != "" {
+		t.Fatal("AITK_PLUGIN must be cleared before the tools run")
 	}
 }

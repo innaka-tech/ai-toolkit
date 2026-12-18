@@ -74,8 +74,17 @@ func TestEnablingThePluginRemovesOldProjectCopies(t *testing.T) {
 		t.Fatal("first sync writes the skill")
 	}
 	put(t, filepath.Join(e.Root, ".claude/commands/mine.md"), "my own command\n")
+	put(t, filepath.Join(e.Root, "docs/ai/commands/deploy-check.md"), "---\ndescription: Check a deploy\n---\nCheck it.\n")
+	sync(t, e, false, "claude-code")
+	team := filepath.Join(e.Root, ".claude/commands/deploy-check.md")
+	if _, err := os.Stat(team); err != nil {
+		t.Fatal("the team's command is generated")
+	}
 	put(t, filepath.Join(e.Root, ".claude/settings.json"), enabled)
 	sync(t, e, false, "claude-code")
+	if _, err := os.Stat(team); err != nil {
+		t.Fatal("review: the plugin does not carry the team's own commands; they must stay")
+	}
 	if _, err := os.Stat(skill); !os.IsNotExist(err) {
 		t.Fatal("the plugin brings the skill: the project copy goes")
 	}

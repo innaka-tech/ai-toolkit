@@ -156,9 +156,9 @@ claude plugin install aitk@innaka-tech
 ```
 
 - Commands are namespaced: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, and so on (not `/aitk-…`).
-- Outside aitk projects the plugin's hook and MCP server stay silent and add no tools.
-- For a whole team, enable it in the project's `.claude/settings.json`: `"enabledPlugins": {"aitk@innaka-tech": true}`; each person still runs `claude plugin install` once. While it is enabled there, `aitk adapters sync` writes no Claude Code files besides `CLAUDE.md`.
-- When the plugin is enabled in your own settings, `aitk setup` removes the user-level skill, commands, and MCP server so nothing is listed twice.
+- Outside aitk projects the plugin's hook and MCP server stay silent and add no tools. This needs aitk 2.13.0 or later; an older binary still works without errors, but its MCP server lists tools in every repository.
+- After `claude plugin install`, run `aitk setup` once so the user-level skill, commands, and MCP server are removed (the plugin brings them).
+- For a whole team, enable it in the project's `.claude/settings.json`: `"enabledPlugins": {"aitk@innaka-tech": true}`; each person still runs `claude plugin install` once. While it is enabled there, `aitk adapters sync` writes only `CLAUDE.md` and the team's own commands from `docs/ai/commands` for Claude Code, and removes the old aitk skill from `.claude/skills`.
 - A project's existing hook and MCP server keep working; the plugin yields so nothing runs twice.
 
 ## Documentation
