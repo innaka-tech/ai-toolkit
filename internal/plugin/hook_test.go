@@ -80,3 +80,15 @@ func TestHookUsesTheGitRoot(t *testing.T) {
 		t.Fatalf("aitk.toml below the git root is not an aitk repo: %q", out)
 	}
 }
+
+// Review: count a project hook as sync does: any command that starts with "aitk brief".
+func TestProjectRunsBriefMatchesSync(t *testing.T) {
+	for cmd, want := range map[string]bool{"aitk brief": true, "aitk brief --budget 2000": true, "aitk brief;true": true, "aitk briefly": true, "aitk status": false, "echo aitk brief": false} {
+		root := t.TempDir()
+		os.MkdirAll(filepath.Join(root, ".claude"), 0o755)
+		os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(`{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"`+cmd+`"}]}]}}`), 0o644)
+		if got := ProjectRunsBrief(root); got != want {
+			t.Errorf("%q: %v, want %v", cmd, got, want)
+		}
+	}
+}

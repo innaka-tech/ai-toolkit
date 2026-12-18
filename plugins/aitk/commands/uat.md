@@ -2,7 +2,7 @@
 description: Persona - prepare user acceptance testing for a task waiting for the user
 argument-hint: '[task id]'
 ---
-<!-- Generated from commands/aitk-uat.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-uat.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Prepare user acceptance for a person; you cannot accept on their behalf.
 

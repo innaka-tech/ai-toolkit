@@ -2,7 +2,7 @@
 description: Talk mode - caveman; short blunt replies that save tokens, exact where it matters (lite, full, off)
 argument-hint: '[lite|full|off]'
 ---
-<!-- Generated from commands/aitk-caveman.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-caveman.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Set the talk mode for the rest of this session. Requested mode (empty means full): $ARGUMENTS
 

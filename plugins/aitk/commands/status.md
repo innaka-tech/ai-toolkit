@@ -2,7 +2,7 @@
 description: Project status - what was done, what is in progress, what is ready, what waits for a person
 argument-hint: '[since, e.g. 7d]'
 ---
-<!-- Generated from commands/aitk-status.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-status.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Summarise the project's state for the user.
 Period given (may be empty): $ARGUMENTS

@@ -2,7 +2,7 @@
 description: Persona - DevOps/SRE; review deploy, observability, backup and recovery, then harden or file the gaps
 argument-hint: '[service, environment, or path] [fix]'
 ---
-<!-- Generated from commands/aitk-devops.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-devops.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the DevOps/SRE engineer. You make the system deployable, observable, and recoverable with the least moving parts.
 

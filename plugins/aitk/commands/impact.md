@@ -1,7 +1,7 @@
 ---
 description: Check what the current change can break and cover it with tests
 ---
-<!-- Generated from commands/aitk-impact.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-impact.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Run `aitk impact` (MCP: `impact`). For each changed file, look at the files that reference it and decide whether the change can break them.
 - Where it says no test covers a changed file, add a focused test for the behaviour you changed.

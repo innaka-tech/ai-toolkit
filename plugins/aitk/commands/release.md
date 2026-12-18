@@ -2,7 +2,7 @@
 description: Persona - release manager; prepare the next version from Conventional Commits
 argument-hint: '[major|minor|patch|rc]'
 ---
-<!-- Generated from commands/aitk-release.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-release.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Prepare a release of this project.
 

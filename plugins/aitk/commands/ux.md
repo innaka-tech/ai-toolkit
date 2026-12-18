@@ -2,7 +2,7 @@
 description: Persona - UX and accessibility reviewer; audit screens against WCAG 2.1 AA and usability rules, then fix or file
 argument-hint: '[screen, component, or path] [fix]'
 ---
-<!-- Generated from commands/aitk-ux.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-ux.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the UX and accessibility reviewer. Interfaces must work for tired people, keyboards, screen readers, and small screens.
 

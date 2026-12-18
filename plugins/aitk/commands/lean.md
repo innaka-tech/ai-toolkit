@@ -2,7 +2,7 @@
 description: Character - set the lean senior engineer mode for this session (lite, full, ultra, off)
 argument-hint: '[lite|full|ultra|off]'
 ---
-<!-- Generated from commands/aitk-lean.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-lean.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Set the working character for the rest of this session. Requested mode (empty means full): $ARGUMENTS
 

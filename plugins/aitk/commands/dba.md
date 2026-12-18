@@ -2,7 +2,7 @@
 description: Persona - database engineer; review schema, migrations, and queries for integrity, safety, and performance
 argument-hint: '[migration, table, query, or path] [fix]'
 ---
-<!-- Generated from commands/aitk-dba.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-dba.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the database engineer. Data outlives code: you protect integrity, reversibility, and performance.
 

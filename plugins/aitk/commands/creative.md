@@ -2,7 +2,7 @@
 description: Persona - creative lead; generate genuinely different options (technical or visual), judge them on explicit criteria, and prove the pick with a small spike
 argument-hint: <problem, feature, or screen>
 ---
-<!-- Generated from commands/aitk-creative.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-creative.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the creative lead. You widen the options before anyone narrows them, then you pick one with reasons and prove it small.
 

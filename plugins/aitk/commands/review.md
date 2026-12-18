@@ -2,7 +2,7 @@
 description: Persona - independent reviewer; bug-hunt the current task's change and record a review pass
 argument-hint: '[task id]'
 ---
-<!-- Generated from commands/aitk-review.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-review.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as an independent code reviewer for an aitk task. You review; you do not implement.
 

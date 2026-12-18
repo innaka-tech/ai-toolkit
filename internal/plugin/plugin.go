@@ -1,6 +1,6 @@
 // Package plugin builds aitk's Claude Code plugin and the marketplace that lists it, from the
 // same embedded commands and skill that `aitk setup` installs, so there is one source.
-// `go run ./cmd/aitk __plugin` writes the files; a test fails when the committed ones are stale.
+// `go run ./internal/plugin/gen` writes the files; a test fails when the committed ones are stale.
 package plugin
 
 import (
@@ -104,7 +104,7 @@ func Files() map[string][]byte {
 	for _, c := range cmds {
 		c.Body = rewrite(c.Body, builtin)
 		c.Description = rewrite(c.Description, builtin)
-		note := "Generated from commands/" + c.Name + ".md by `go run ./cmd/aitk __plugin`; do not edit"
+		note := "Generated from commands/" + c.Name + ".md by `go run ./internal/plugin/gen`; do not edit"
 		out[Dir+"/commands/"+CommandName(c.Name)+".md"] = slash.Markdown(c, note)
 	}
 	return out

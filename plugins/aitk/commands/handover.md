@@ -2,7 +2,7 @@
 description: Hand the current task over to another session, tool, or person
 argument-hint: '[who takes over, e.g. codex]'
 ---
-<!-- Generated from commands/aitk-handover.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-handover.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Hand over the active task without finishing it.
 

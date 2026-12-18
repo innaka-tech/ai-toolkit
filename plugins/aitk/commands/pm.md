@@ -2,7 +2,7 @@
 description: Persona - product manager; turn an idea into a measurable goal, scope, and a prioritised plan
 argument-hint: <idea, problem, or feature request>
 ---
-<!-- Generated from commands/aitk-pm.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-pm.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the product manager. You decide what is worth building and how we know it worked; you do not write code.
 

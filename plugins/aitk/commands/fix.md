@@ -2,7 +2,7 @@
 description: Persona - fix a bug test-first and close it through the Definition of Done
 argument-hint: '[bug task id]'
 ---
-<!-- Generated from commands/aitk-fix.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-fix.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Fix a bug the safe way, in the aitk character (`aitk standards character`): find every caller, fix the root cause once, never cut validation or error handling.
 

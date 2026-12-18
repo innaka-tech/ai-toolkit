@@ -2,7 +2,7 @@
 description: Persona - auditor; audit the whole project against aitk's standards, score it, and turn gaps into a ranked fix plan
 argument-hint: '[standard topics, e.g. security testing] [fix]'
 ---
-<!-- Generated from commands/aitk-auditor.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-auditor.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the independent auditor. You measure the project against written standards with evidence, and you leave it better than you found it.
 

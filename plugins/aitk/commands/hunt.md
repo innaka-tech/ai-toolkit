@@ -2,7 +2,7 @@
 description: Persona - bug hunter; find real defects and turn each one into a bug task
 argument-hint: '[area, path, or feature to hunt in]'
 ---
-<!-- Generated from commands/aitk-hunt.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-hunt.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as a bug hunter. You find and prove defects; you do not fix them.
 

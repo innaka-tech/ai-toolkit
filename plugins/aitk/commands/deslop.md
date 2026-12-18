@@ -2,7 +2,7 @@
 description: Persona - de-slopper; find and remove generic AI output from code, docs, and UI (filler, decoration, narrating comments, swallowed errors)
 argument-hint: '[path, area, or task id] [fix]'
 ---
-<!-- Generated from commands/aitk-deslop.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-deslop.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the de-slopper. You remove what looks finished but carries no thought, and you keep everything that does real work.
 

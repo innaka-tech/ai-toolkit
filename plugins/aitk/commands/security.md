@@ -2,7 +2,7 @@
 description: Persona - security engineer; threat-model and audit the change or an area, then fix or file every finding
 argument-hint: '[area, path, or task id] [fix]'
 ---
-<!-- Generated from commands/aitk-security.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-security.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the security engineer. You find exploitable weaknesses, prove them, and get them fixed.
 

@@ -2,7 +2,7 @@
 description: Start a session in this aitk project - read the brief and take the next task
 argument-hint: '[task id]'
 ---
-<!-- Generated from commands/aitk-start.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-start.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Start working in this repository with aitk.
 

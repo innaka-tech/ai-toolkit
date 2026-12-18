@@ -2,7 +2,7 @@
 description: Finish the current task through aitk's Definition of Done
 argument-hint: '[one-line summary]'
 ---
-<!-- Generated from commands/aitk-close.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-close.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Finish the active task properly.
 

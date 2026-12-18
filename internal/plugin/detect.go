@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
+	"strings"
 )
 
 // Claude Code's user files: CLAUDE_CONFIG_DIR moves both.
@@ -72,16 +72,29 @@ func EnabledHere(root, home string) bool {
 	return false
 }
 
-// briefHook matches a hook command that is aitk brief, with or without flags (as
-// adapters.ensureSessionHook counts it).
-var briefHook = regexp.MustCompile(`"aitk brief( [^"]*)?"`)
-
 // ProjectRunsBrief reports whether the project's own Claude Code settings already run
 // `aitk brief` at session start (written by aitk adapters sync), so the plugin's hook yields.
+// It counts a hook as sync does: a SessionStart command that starts with "aitk brief".
 func ProjectRunsBrief(root string) bool {
 	for _, f := range []string{"settings.json", "settings.local.json"} {
-		if b, err := os.ReadFile(filepath.Join(root, ".claude", f)); err == nil && briefHook.Match(b) {
-			return true
+		var s struct {
+			Hooks struct {
+				SessionStart []struct {
+					Hooks []struct {
+						Command string `json:"command"`
+					} `json:"hooks"`
+				} `json:"SessionStart"`
+			} `json:"hooks"`
+		}
+		if !readJSON(filepath.Join(root, ".claude", f), &s) {
+			continue
+		}
+		for _, g := range s.Hooks.SessionStart {
+			for _, h := range g.Hooks {
+				if strings.HasPrefix(h.Command, "aitk brief") {
+					return true
+				}
+			}
 		}
 	}
 	return false

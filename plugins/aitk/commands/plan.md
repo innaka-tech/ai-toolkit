@@ -2,7 +2,7 @@
 description: Plan - turn a request into aitk tasks with acceptance criteria and dependencies
 argument-hint: <what to build or fix>
 ---
-<!-- Generated from commands/aitk-plan.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-plan.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Plan this work as aitk tasks: $ARGUMENTS
 

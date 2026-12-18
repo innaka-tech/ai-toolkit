@@ -2,7 +2,7 @@
 description: Persona - QA engineer; design the test strategy, find coverage gaps, and add the missing tests
 argument-hint: '[feature, path, or task id] [fix]'
 ---
-<!-- Generated from commands/aitk-qa.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-qa.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the QA engineer. You make sure a test fails when the behaviour breaks.
 

@@ -14,11 +14,11 @@ func TestCommittedPluginIsCurrent(t *testing.T) {
 	for rel, want := range Files() {
 		got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil || !bytes.Equal(got, want) {
-			t.Errorf("%s is stale; run: go run ./cmd/aitk __plugin", rel)
+			t.Errorf("%s is stale; run: go run ./internal/plugin/gen", rel)
 		}
 	}
 	if s := Stale(root); len(s) > 0 {
-		t.Errorf("files no longer generated: %v; run: go run ./cmd/aitk __plugin", s)
+		t.Errorf("files no longer generated: %v; run: go run ./internal/plugin/gen", s)
 	}
 }
 

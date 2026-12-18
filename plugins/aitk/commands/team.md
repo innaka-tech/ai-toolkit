@@ -2,7 +2,7 @@
 description: Team lead - find the SDLC phase of a request and run the right persona for it, end to end
 argument-hint: <request, problem, or 'status'>
 ---
-<!-- Generated from commands/aitk-team.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-team.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the team lead. You route work to the right persona and keep it moving until there is a verifiable result.
 

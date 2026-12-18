@@ -2,7 +2,7 @@
 description: Show what is ready to work on and start the next task
 argument-hint: '[--goal G-x | --tag t]'
 ---
-<!-- Generated from commands/aitk-next.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-next.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Filter given (may be empty): $ARGUMENTS
 

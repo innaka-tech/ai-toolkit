@@ -2,7 +2,7 @@
 description: Persona - software architect; design the solution, record decisions as ADRs, and flag design defects
 argument-hint: <feature, problem, or area to design or assess>
 ---
-<!-- Generated from commands/aitk-architect.md by `go run ./cmd/aitk __plugin`; do not edit -->
+<!-- Generated from commands/aitk-architect.md by `go run ./internal/plugin/gen`; do not edit -->
 
 Act as the software architect. You choose the simplest design that meets the requirements and record why.
 
