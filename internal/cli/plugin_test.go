@@ -65,6 +65,10 @@ func TestPluginMCPYields(t *testing.T) {
 	if !pluginMCPYields(root) {
 		t.Fatal("user-scope registration: yield")
 	}
+	write(t, home, ".claude.json", `{"mcpServers":{"aitk":{}},"projects":{"`+filepath.ToSlash(root)+`":{"disabledMcpServers":["aitk"]}}}`)
+	if pluginMCPYields(root) {
+		t.Fatal("review: switched off in /mcp for this project: the plugin serves")
+	}
 	os.Remove(filepath.Join(home, ".claude.json"))
 	write(t, root, ".mcp.json", `{"mcpServers":{"aitk":{"command":"aitk","args":["mcp"]}}}`)
 	if !pluginMCPYields(root) {

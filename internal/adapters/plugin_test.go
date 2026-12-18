@@ -88,6 +88,9 @@ func TestEnablingThePluginRemovesOldProjectCopies(t *testing.T) {
 	if _, err := os.Stat(skill); !os.IsNotExist(err) {
 		t.Fatal("the plugin brings the skill: the project copy goes")
 	}
+	if _, err := os.Stat(filepath.Dir(skill)); !os.IsNotExist(err) {
+		t.Fatal("review: no empty .claude/skills/aitk/ left behind")
+	}
 	if get(t, filepath.Join(e.Root, ".claude/commands/mine.md")) != "my own command\n" {
 		t.Fatal("hand-written commands stay")
 	}

@@ -106,9 +106,15 @@ func HasOwnMCP(home string, roots ...string) bool {
 		Projects   map[string]struct {
 			MCPServers map[string]any `json:"mcpServers"`
 			Disabled   []string       `json:"disabledMcpjsonServers"`
+			Off        []string       `json:"disabledMcpServers"` // switched off in /mcp
 		} `json:"projects"`
 	}
 	haveUser := readJSON(userConfig(home), &user)
+	for _, r := range roots { // a server switched off in /mcp for this project never starts
+		if slices.Contains(user.Projects[filepath.ToSlash(r)].Off, "aitk") || slices.Contains(user.Projects[r].Off, "aitk") {
+			return false
+		}
+	}
 	if len(roots) > 0 && readJSON(filepath.Join(roots[0], ".mcp.json"), &proj) && proj.MCPServers["aitk"] != nil {
 		// A .mcp.json server the user declined never starts. disabledMcpjsonServers is merged
 		// from every settings file, and older versions kept it under the project in ~/.claude.json.

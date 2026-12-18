@@ -476,6 +476,9 @@ func Apply(cs []Change, backupDir string) error {
 			if err := os.Remove(c.Path); err != nil && !os.IsNotExist(err) {
 				return err
 			}
+			if dir := filepath.Dir(c.Path); filepath.Base(dir) == "aitk" {
+				os.Remove(dir) // an Agent Skill folder of aitk's own; goes only when empty
+			}
 			continue
 		}
 		if err := fsx.WriteFileKeep(c.Path, c.after, 0o644); err != nil {
