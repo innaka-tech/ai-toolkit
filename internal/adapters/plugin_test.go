@@ -152,3 +152,27 @@ func TestUserOnlyPluginWarnsInTheProject(t *testing.T) {
 		t.Fatalf("no plugin, no warning: %q", n)
 	}
 }
+
+// Review: the project's false turns the plugin off for everyone there (no note asking to turn it
+// on); a local-scope enable (.claude/settings.local.json) is "on for you" and gets the note.
+func TestUserOnlyNoteFollowsTheEffectiveSetting(t *testing.T) {
+	e := env(t, "claude")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	put(t, filepath.Join(e.Home, ".claude/settings.json"), enabled)
+	put(t, filepath.Join(e.Root, ".claude/settings.json"), `{"enabledPlugins":{"aitk@innaka-tech":false}}`)
+	if _, err := Plan(e, []string{"claude-code"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := Notes(); len(n) != 0 {
+		t.Fatalf("the project turned it off: no note: %q", n)
+	}
+	put(t, filepath.Join(e.Home, ".claude/settings.json"), `{}`)
+	put(t, filepath.Join(e.Root, ".claude/settings.json"), `{}`)
+	put(t, filepath.Join(e.Root, ".claude/settings.local.json"), enabled)
+	if _, err := Plan(e, []string{"claude-code"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Join(Notes(), "\n"); !strings.Contains(n, "enabledPlugins") {
+		t.Fatalf("on locally for this user: note: %q", n)
+	}
+}

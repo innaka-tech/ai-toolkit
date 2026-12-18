@@ -27,14 +27,20 @@ func readJSON(path string, v any) bool {
 	return err == nil && json.Unmarshal(b, v) == nil
 }
 
-func enabledIn(path string) bool {
+// setting reads enabledPlugins[ID] from a settings file: its value and whether it is set.
+func setting(path string) (on, set bool) {
 	var s struct {
 		EnabledPlugins map[string]any `json:"enabledPlugins"`
 	}
 	if !readJSON(path, &s) {
-		return false
+		return false, false
 	}
-	on, _ := s.EnabledPlugins[ID].(bool)
+	on, set = s.EnabledPlugins[ID].(bool)
+	return on, set
+}
+
+func enabledIn(path string) bool {
+	on, _ := setting(path)
 	return on
 }
 
@@ -46,6 +52,17 @@ func EnabledForProject(root string) bool {
 
 // EnabledForUser reports whether the user's own settings enable the plugin.
 func EnabledForUser(home string) bool { return enabledIn(userSettings(home)) }
+
+// EnabledHere reports whether the plugin is on for this user in this project, as Claude Code
+// resolves it: the local settings, then the project's, then the user's; an explicit false wins.
+func EnabledHere(root, home string) bool {
+	for _, f := range []string{filepath.Join(root, ".claude", "settings.local.json"), filepath.Join(root, ".claude", "settings.json"), userSettings(home)} {
+		if on, set := setting(f); set {
+			return on
+		}
+	}
+	return false
+}
 
 // briefHook matches a hook command that is aitk brief, with or without flags (as
 // adapters.ensureSessionHook counts it).
