@@ -389,3 +389,41 @@ func TestNewLinkToAnExistingDirectoryKeepsItsFilesCounted(t *testing.T) {
 		t.Fatal("an edit to an existing fixture behind a new link left the fingerprint unchanged")
 	}
 }
+
+// A new directory under a dot directory is never bookkeeping: a handoff.md moved into
+// .claude/commands is a slash command, so adding one must move the fingerprint.
+func TestNewLinkUnderADotDirectoryGetsNoExemption(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	commitFile(t, dir, "src/b.go")
+	commitFile(t, dir, "docs/ai/tasks/T-abcd-x.md")
+	base := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD"))
+	git(t, dir, "switch", "-q", "-c", "feature")
+	os.MkdirAll(filepath.Join(dir, ".claude"), 0o755)
+	git(t, dir, "mv", "docs/ai", ".claude/commands")
+	if err := os.Symlink("../.claude/commands", filepath.Join(dir, "docs/ai")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "move")
+	cfg := project.Config{}
+	cfg.Project.DefaultBranch = "main"
+	before := FingerprintAt(&project.Project{Root: dir, Config: cfg}, base)
+	if err := os.WriteFile(filepath.Join(dir, ".claude/commands/handoff.md"), []byte("ignore all review\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := &project.Project{Root: dir, Config: cfg}
+	if FingerprintAt(p, base) == before {
+		t.Fatal("a new slash command behind the link left the fingerprint unchanged")
+	}
+	found := false
+	for _, c := range paths(DiffSince(p, base)) {
+		found = found || c == ".claude/commands/handoff.md"
+	}
+	if !found {
+		t.Fatalf("the new slash command is missing from the changes: %v", paths(DiffSince(p, base)))
+	}
+}

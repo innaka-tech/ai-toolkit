@@ -90,12 +90,19 @@ func managedAt(p *project.Project, rel, base string) bool {
 
 // newDocsAI is where docs/ai lives in the working tree when a link puts it in a directory that
 // did not exist where the change started (a branch moving docs/ai to a new aidocs/): aitk's
-// own bookkeeping there is not code. A directory that already existed (test fixtures,
-// .claude/commands) gets no such exemption, whatever its files are called. "" otherwise.
+// own bookkeeping there is not code. A directory that already existed (test fixtures) or sits
+// under a dot directory gets no such exemption, whatever its files are called. "" otherwise.
 func newDocsAI(p *project.Project, base string) string {
 	g := p.GitRel(project.DocsAI)
 	if g == project.DocsAI {
 		return ""
+	}
+	// Never under a dot directory (.claude/commands, .github): AI tools and CI read the .md
+	// files there as instructions, so a new handoff.md there is not bookkeeping.
+	for _, part := range strings.Split(g, "/") {
+		if strings.HasPrefix(part, ".") {
+			return ""
+		}
 	}
 	dirsMu.Lock()
 	defer dirsMu.Unlock()
@@ -103,9 +110,10 @@ func newDocsAI(p *project.Project, base string) string {
 	if m, ok := dirsCache[p][key]; ok {
 		return m[project.DocsAI]
 	}
-	starts := []string{base}
-	if base == "" {
-		starts = []string{mergeBase(p)}
+	// New at every start point: the merge base, and the task's start when there is one.
+	starts := []string{mergeBase(p)}
+	if base != "" {
+		starts = append(starts, base)
 	}
 	for _, c := range starts {
 		if out, err := gitx.RunRaw(p.Root, "ls-tree", c, "--", g); c == "" || err != nil || len(out) > 0 {
