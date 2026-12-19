@@ -1104,20 +1104,15 @@ func parentOf(p *project.Project, c string) string {
 }
 
 // windowStart is where the work a close without a task covers begins: the parent of the first
-// commit since the last close, or of the commit that added aitk.toml when there was no close.
-// anchor is the commit aitk's directory layout is read from: always the setup commit (or the
-// empty tree without one). The handoffs and commit dates that place the window are the
-// agent's to write, so nothing inside it may decide where aitk's files live. base is "" when
-// there is no such commit.
+// commit since the last close, or of the commit that added aitk.toml when there was no close
+// ("" without one). anchor is where aitk's directory layout is read from: always the empty
+// tree, which maps nothing. Every commit that could serve (the setup commit, the state the
+// last close left) can be forged by an agent that commits and writes refs and handoffs, so
+// behind a docs/ai link a close without a task counts aitk's files as code changes; a task's
+// recorded start anchors it instead.
 func windowStart(p *project.Project) (base, anchor string) {
-	setup := ""
-	if added, err := gitx.Run(p.Root, "log", "--diff-filter=A", "--format=%H", "--", project.ConfigFile); err == nil && added != "" {
-		lines := strings.Fields(added)
-		setup = lines[len(lines)-1]
-	}
-	anchor = setup
-	if anchor == "" && gitx.Head(p.Root) != "" {
-		anchor = profile.EmptyTree(p) // maps nothing: aitk's files behind any link count as code
+	if gitx.Head(p.Root) != "" {
+		anchor = profile.EmptyTree(p)
 	}
 	first := ""
 	if hs := handoff.List(p); len(hs) > 0 {
@@ -1130,7 +1125,10 @@ func windowStart(p *project.Project) (base, anchor string) {
 		}
 	}
 	if first == "" {
-		first = setup
+		if added, err := gitx.Run(p.Root, "log", "--diff-filter=A", "--format=%H", "--", project.ConfigFile); err == nil && added != "" {
+			lines := strings.Fields(added)
+			first = lines[len(lines)-1]
+		}
 	}
 	if first == "" {
 		return "", anchor
