@@ -19,3 +19,4 @@
 - Claude Code plugin mode is signalled by env AITK_PLUGIN=1 (not a flag) so older binaries ignore it; plugin enablement resolves local > project > user settings, first that sets it wins; adapters.Notes() must be surfaced by callers. <!-- aitk:k date=2026-12-18 task=T-w29p tags=feature -->
 - Tests comparing committed files on Windows must normalise CRLF: go.yml runs windows-latest with autocrlf, ci.yml does not run Windows. <!-- aitk:k date=2026-12-19 task=T-kmmv -->
 - git status, add -A and stash -u all honour $GIT_COMMON_DIR/info/exclude, so it belongs in aitk run's guarded git configuration like info/attributes <!-- aitk:k date=2026-12-19 task=T-13kg -->
+- Workflow shell steps can be unit-tested by parsing the YAML and running the step's run: script with bash against fixtures <!-- aitk:k date=2026-12-19 task=T-khk3 tags=bug -->
