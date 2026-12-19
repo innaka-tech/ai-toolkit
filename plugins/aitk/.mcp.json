@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "aitk": {
+      "args": [
+        "mcp"
+      ],
+      "command": "aitk",
+      "env": {
+        "AITK_PLUGIN": "1"
+      }
+    }
+  }
+}

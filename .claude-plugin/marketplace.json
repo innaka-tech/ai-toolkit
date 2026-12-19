@@ -1,0 +1,14 @@
+{
+  "description": "aitk: the continuity and quality layer for AI coding agents",
+  "name": "innaka-tech",
+  "owner": {
+    "name": "innaka-tech"
+  },
+  "plugins": [
+    {
+      "description": "Keeps an AI-assisted project's tasks, handoffs, and knowledge in git and refuses \"done\" until a machine verified it. Needs the aitk binary on PATH.",
+      "name": "aitk",
+      "source": "./plugins/aitk"
+    }
+  ]
+}

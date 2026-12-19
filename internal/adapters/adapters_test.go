@@ -12,6 +12,7 @@ import (
 
 func env(t *testing.T, bins ...string) Env {
 	t.Helper()
+	t.Setenv("CLAUDE_CONFIG_DIR", "") // the developer's own Claude Code settings must not leak in
 	root, home := t.TempDir(), t.TempDir()
 	return Env{Root: root, Home: home, LookPath: func(b string) (string, error) {
 		for _, x := range bins {

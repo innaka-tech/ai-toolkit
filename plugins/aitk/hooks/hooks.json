@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "d=\"${CLAUDE_PROJECT_DIR:-.}\"; r=$(git -C \"$d\" rev-parse --show-toplevel 2>/dev/null || echo \"$d\"); if [ -f \"$r/aitk.toml\" ]; then if command -v aitk >/dev/null 2>&1; then AITK_PLUGIN=1 aitk -C \"$d\" brief; else echo \"This repository uses aitk, but aitk is not on PATH. Install it: https://github.com/innaka-tech/ai-toolkit#instalasi\"; fi; fi",
+            "type": "command"
+          }
+        ],
+        "matcher": "startup|resume|compact"
+      }
+    ]
+  }
+}

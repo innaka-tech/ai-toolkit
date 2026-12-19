@@ -146,6 +146,21 @@ During an attempt aitk guards `aitk.toml`, other tasks' files, the fields that s
 
 One static binary, no runtime dependencies besides git. The script also installs [osv-scanner](https://google.github.io/osv-scanner/) for `aitk audit` (skip with `AITK_NO_SCANNER=1`; elsewhere run `aitk audit install`). Then run `aitk setup` once.
 
+### Claude Code plugin
+
+Claude Code users can install aitk as a plugin. It brings the skill, every slash command, a session hook that runs `aitk brief`, and the MCP server. The `aitk` binary is still installed one of the ways above: a plugin cannot install programs.
+
+```bash
+claude plugin marketplace add innaka-tech/ai-toolkit
+claude plugin install aitk@innaka-tech
+```
+
+- Commands are namespaced: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, and so on (not `/aitk-…`). A team command in `docs/ai/commands` named like a built-in (`aitk-next.md`) no longer replaces it; `aitk adapters sync` warns you to rename it.
+- Outside aitk projects the plugin's hook and MCP server stay silent and add no tools. This needs aitk 2.13.0 or later; an older binary still works without errors, but its MCP server lists tools in every repository, and in a project with its own `aitk brief` hook the brief shows twice.
+- After `claude plugin install`, run `aitk setup` once so the user-level skill, commands, and MCP server are removed (the plugin brings them). In a project that does not enable the plugin, the project skill is still written for teammates without it; `aitk adapters sync` notes that the skill shows twice and suggests enabling the plugin for the project. A project that turns it off (`"aitk@innaka-tech": false`) gets no note, but there `/aitk-…` commands are missing for anyone who ran `aitk setup` with the plugin; the project's skill, hook, and MCP server still work.
+- For a whole team, enable it in the project's `.claude/settings.json`: `"enabledPlugins": {"aitk@innaka-tech": true}`; each person still runs `claude plugin install` once. While it is enabled there, `aitk adapters sync` writes only `CLAUDE.md` and the team's own commands from `docs/ai/commands` for Claude Code, and removes the old aitk skill from `.claude/skills`.
+- A project's existing hook and MCP server keep working; the plugin yields so nothing runs twice.
+
 ## Documentation
 
 - [Tutorial: your first project in 10 minutes](docs/tutorial.md)
