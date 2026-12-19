@@ -149,9 +149,18 @@ var (
 // files and hide it from the risk profile and the check fingerprint. Every start point must
 // agree: the merge base Diff uses, and base (the commit the task started from) when given.
 func aitkDirs(p *project.Project, base string) map[string]string {
+	// The working tree is where the files live, and aitk run refuses an attempt that changes
+	// its layout; a link that exists only in commits (which the agent can write, HEAD and the
+	// task's start included) maps nothing.
+	wt := map[string]string{}
+	key := base
+	for _, dir := range []string{project.DocsAI, project.ADRDir} {
+		wt[dir] = p.GitRel(dir)
+		key += "\x00" + wt[dir]
+	}
 	dirsMu.Lock()
 	defer dirsMu.Unlock()
-	if m, ok := dirsCache[p][base]; ok {
+	if m, ok := dirsCache[p][key]; ok {
 		return m
 	}
 	// The default-branch refs are the agent's to write, so they cannot anchor anything; the
@@ -174,14 +183,14 @@ func aitkDirs(p *project.Project, base string) map[string]string {
 				g = dir // the layout changed between them: map nothing
 			}
 		}
-		if g != "" && g != dir {
+		if g != "" && g != dir && g == wt[dir] {
 			m[dir] = g
 		}
 	}
 	if dirsCache[p] == nil {
 		dirsCache[p] = map[string]map[string]string{}
 	}
-	dirsCache[p][base] = m
+	dirsCache[p][key] = m
 	return m
 }
 

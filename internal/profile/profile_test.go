@@ -139,7 +139,7 @@ func TestDiffAndLinksToAitkDirectories(t *testing.T) {
 			git(t, dir, "rm", "-rq", "aidocs")
 			link(t, dir, "src", "aidocs")
 			write(t, dir, "src/a.go")
-		}, []string{"aidocs", "src/a.go"}},
+		}, []string{"aidocs", "aidocs/tasks/T-old.md", "src/a.go"}}, // the working tree no longer agrees: nothing is mapped
 		// docs -> documentation stays, documentation becomes a link to a code tree with an ai/.
 		{"intermediate directory swapped for code", func(t *testing.T, dir string) {
 			commitFile(t, dir, "lib/ai/model.go")
@@ -149,7 +149,7 @@ func TestDiffAndLinksToAitkDirectories(t *testing.T) {
 			git(t, dir, "rm", "-rq", "documentation")
 			link(t, dir, "lib", "documentation")
 			write(t, dir, "lib/ai/model.go")
-		}, []string{"documentation", "lib/ai/model.go"}},
+		}, []string{"documentation", "documentation/ai/tasks/T-old.md", "lib/ai/model.go"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
