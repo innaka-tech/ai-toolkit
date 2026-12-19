@@ -337,8 +337,9 @@ func TestLayoutFromTheNearestMergeBase(t *testing.T) {
 }
 
 // A close without a task diffs from a commit that is not a task's start (here the empty tree
-// before the first commit): the layout still comes from the merge base, so aitk's files
-// behind a link already on main are not code changes.
+// before the first commit): the layout comes from its anchor (the setup commit) and the merge
+// base, so aitk's files behind a link already there are not code changes, while a link the
+// window added after its anchor maps nothing.
 func TestDiffSinceCommitReadsTheLayoutFromTheMergeBase(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -353,10 +354,15 @@ func TestDiffSinceCommitReadsTheLayoutFromTheMergeBase(t *testing.T) {
 	git(t, dir, "commit", "-q", "-m", "layout")
 	p := &project.Project{Root: dir, Config: project.Config{}}
 	p.Config.Project.DefaultBranch = "main"
-	for _, c := range paths(DiffSinceCommit(p, EmptyTree(p))) {
+	first := strings.TrimSpace(gitOut(t, dir, "rev-list", "--max-parents=0", "HEAD"))
+	second := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD"))
+	for _, c := range paths(DiffSinceCommit(p, EmptyTree(p), second)) {
 		if strings.HasPrefix(c, "documentation/") {
 			t.Fatalf("aitk's file behind an established link counted as code: %s", c)
 		}
+	}
+	if got := paths(DiffSinceCommit(p, EmptyTree(p), first)); len(got) == 0 {
+		t.Fatal("a link added after the window's anchor must not map aitk's files away")
 	}
 }
 

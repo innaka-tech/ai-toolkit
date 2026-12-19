@@ -249,8 +249,10 @@ func Diff(p *project.Project) []Change { return DiffSince(p, "") }
 func DiffSince(p *project.Project, base string) []Change { return diffSince(p, base, base) }
 
 // DiffSinceCommit is DiffSince for a base that is not a task's start (the work since the last
-// close): where aitk's directories live is read from the merge base alone.
-func DiffSinceCommit(p *project.Project, base string) []Change { return diffSince(p, base, "") }
+// close); anchor is the commit where aitk's directory layout is read, with the merge base.
+func DiffSinceCommit(p *project.Project, base, anchor string) []Change {
+	return diffSince(p, base, anchor)
+}
 
 // diffSince lists the changes since base; start is the task's recorded start commit that
 // anchors the layout (see aitkDirs), kept even when base moves below after a rebase.

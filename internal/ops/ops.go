@@ -459,15 +459,18 @@ type CheckResult struct {
 	Failures int    `json:"consecutive_failures,omitempty"`
 }
 
-// activeBase is the active task's recorded start commit: fingerprints for a task are read
-// with it (profile.FingerprintAt), so a check, a review pass and close compare like with like.
+// activeBase is the active task's recorded start commit, or without an active task the start
+// of the window a close without a task covers: fingerprints are read with it
+// (profile.FingerprintAt), so a check, a review pass and close compare like with like.
 func activeBase(p *project.Project) string {
 	if id := session.Load(p).Active(); id != "" {
 		if t, err := task.Find(p, id); err == nil {
 			return t.Base
 		}
+		return ""
 	}
-	return ""
+	_, anchor := windowStart(p) // a close without a task: the base its implicit task gets
+	return anchor
 }
 
 // Check runs check.cmd and records evidence on the active task (if any).
@@ -605,6 +608,7 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 			now := task.Now()
 			t = &task.Task{Meta: task.Meta{ID: task.NewID(p), Title: implicitTitle(in.Summary), Status: task.InProgress, Profile: "lite",
 				Created: now, Updated: now, CreatedBy: Tool()}, Body: task.NewBody(in.Summary, nil)}
+			_, t.Base = windowStart(p) // the check it reuses was fingerprinted from there (activeBase)
 			if s.LastCheck != nil {
 				c := *s.LastCheck
 				t.Evidence = &task.Evidence{Check: &c}
@@ -1099,25 +1103,45 @@ func parentOf(p *project.Project, c string) string {
 	return profile.EmptyTree(p)
 }
 
+// windowStart is where the work a close without a task covers begins: the parent of the first
+// commit since the last close, or of the commit that added aitk.toml when there was no close.
+// anchor is the commit aitk's directory layout is read from: the state the last close left (that
+// parent), or the setup commit itself, so a link committed later in the window cannot hide
+// code. Both are "" when there is no such commit.
+func windowStart(p *project.Project) (base, anchor string) {
+	first, setup := "", false
+	if hs := handoff.List(p); len(hs) > 0 {
+		// Commits from the second of the last close on count too: when unsure, include.
+		if at, err := time.Parse("2006-01-02T15:04:05Z", hs[0].At); err == nil {
+			since := at.Add(-time.Second).UTC().Format("2006-01-02T15:04:05Z")
+			if cs := profile.CommitsFull(p, since, ""); len(cs) > 0 {
+				first = cs[len(cs)-1]
+			}
+		}
+	}
+	if first == "" {
+		if added, err := gitx.Run(p.Root, "log", "--diff-filter=A", "--format=%H", "--", project.ConfigFile); err == nil && added != "" {
+			lines := strings.Fields(added)
+			first, setup = lines[len(lines)-1], true
+		}
+	}
+	if first == "" {
+		return "", ""
+	}
+	base = parentOf(p, first)
+	if setup || base == profile.EmptyTree(p) {
+		return base, first // the setup commit defines the layout aitk was set up with
+	}
+	return base, base
+}
+
 // TaskChanges are the changes that make up t's risk profile: the branch's changes since the
 // default branch plus everything since the task started (on the default branch, the first
 // part is only uncommitted work). Without a task, the branch's changes.
 func TaskChanges(p *project.Project, t *task.Task) []profile.Change {
 	if t == nil {
-		// A close without a task covers the work since the last close (its handoff).
-		if hs := handoff.List(p); len(hs) > 0 {
-			// Commits from the second of the last close on count too: when unsure, include.
-			if at, err := time.Parse("2006-01-02T15:04:05Z", hs[0].At); err == nil {
-				since := at.Add(-time.Second).UTC().Format("2006-01-02T15:04:05Z")
-				if cs := profile.CommitsFull(p, since, ""); len(cs) > 0 {
-					return profile.DiffSinceCommit(p, parentOf(p, cs[len(cs)-1]))
-				}
-			}
-		}
-		// No close yet: everything since aitk was set up (the commit that added aitk.toml).
-		if added, err := gitx.Run(p.Root, "log", "--diff-filter=A", "--format=%H", "--", project.ConfigFile); err == nil && added != "" {
-			lines := strings.Fields(added)
-			return profile.DiffSinceCommit(p, parentOf(p, lines[len(lines)-1]))
+		if base, anchor := windowStart(p); base != "" {
+			return profile.DiffSinceCommit(p, base, anchor)
 		}
 		return profile.Diff(p)
 	}
