@@ -459,6 +459,17 @@ type CheckResult struct {
 	Failures int    `json:"consecutive_failures,omitempty"`
 }
 
+// activeBase is the active task's recorded start commit: fingerprints for a task are read
+// with it (profile.FingerprintAt), so a check, a review pass and close compare like with like.
+func activeBase(p *project.Project) string {
+	if id := session.Load(p).Active(); id != "" {
+		if t, err := task.Find(p, id); err == nil {
+			return t.Base
+		}
+	}
+	return ""
+}
+
 // Check runs check.cmd and records evidence on the active task (if any).
 func Check(p *project.Project, stream bool) (*CheckResult, error) {
 	cmd := p.Config.Check.Cmd
@@ -469,7 +480,7 @@ func Check(p *project.Project, stream bool) (*CheckResult, error) {
 	if err != nil {
 		return nil, apperr.Usage("invalid check.timeout %q", p.Config.CheckTimeout())
 	}
-	tree := profile.Fingerprint(p)
+	tree := profile.FingerprintAt(p, activeBase(p))
 	r := checkrun.Run(p.Root, cmd, timeout, stream)
 	res := &CheckResult{Check: task.Check{Cmd: cmd, ExitCode: r.ExitCode, DurationMs: r.DurationMs,
 		Summary: checkrun.Summary(strings.TrimSpace(r.Output), 2000), At: task.Now(), Tree: tree}, TimedOut: r.TimedOut}
@@ -728,7 +739,7 @@ func dod(p *project.Project, t *task.Task, prof string, in CloseInput) (string, 
 	if in.Status != "" { // handing over unfinished work: no DoD
 		return in.Status, nil
 	}
-	tree := profile.Fingerprint(p)
+	tree := profile.FingerprintAt(p, t.Base)
 	if p.Config.Check.Cmd != "" {
 		c := (*task.Check)(nil)
 		if t.Evidence != nil {
@@ -739,7 +750,7 @@ func dod(p *project.Project, t *task.Task, prof string, in CloseInput) (string, 
 			return "", apperr.New("E_DOD_CHECK_STALE", apperr.ExitGate, "aitk check", "no check has been recorded for this task")
 		case c.ExitCode != 0:
 			return "", apperr.New("E_DOD_CHECK_STALE", apperr.ExitGate, "fix the failures, then run: aitk check", "the last check failed (exit %d)", c.ExitCode)
-		case c.Tree != tree && !profile.Fresh(p, c.Tree):
+		case c.Tree != tree && !profile.Fresh(p, c.Tree, t.Base):
 			return "", apperr.New("E_DOD_CHECK_STALE", apperr.ExitGate, "aitk check", "files changed after the last passing check")
 		}
 	}
@@ -786,7 +797,7 @@ func dod(p *project.Project, t *task.Task, prof string, in CloseInput) (string, 
 			return "", apperr.New("E_DOD_AUDIT", apperr.ExitGate, "aitk audit", "a %s task needs a security audit (dependencies, static analysis, secrets)", prof)
 		case !a.Passed:
 			return "", apperr.New("E_DOD_AUDIT", apperr.ExitGate, "fix what the scanners report, then run: aitk audit", "the last security audit found problems")
-		case a.Tree != tree && !profile.Fresh(p, a.Tree):
+		case a.Tree != tree && !profile.Fresh(p, a.Tree, t.Base):
 			return "", apperr.New("E_DOD_AUDIT", apperr.ExitGate, "aitk audit", "files changed after the last passing audit")
 		}
 	}
@@ -816,7 +827,7 @@ func reviewSatisfied(p *project.Project, t *task.Task, prof string) bool {
 	}
 	last := t.Review.Passes[len(t.Review.Passes)-1]
 	// The clean pass must have reviewed the code as it is now: changes after it need a new pass.
-	return last.Findings == 0 && (last.Tree == profile.Fingerprint(p) || profile.Fresh(p, last.Tree))
+	return last.Findings == 0 && (last.Tree == profile.FingerprintAt(p, t.Base) || profile.Fresh(p, last.Tree, t.Base))
 }
 
 // RunScope keeps an agent inside aitk run on the one task it was given; work on anything else
@@ -971,7 +982,7 @@ func ReviewPass(p *project.Project, id string, findings int, independent bool) (
 		if t.Review == nil {
 			t.Review = &task.Review{}
 		}
-		t.Review.Passes = append(t.Review.Passes, task.Pass{N: len(t.Review.Passes) + 1, By: Tool(), At: task.Now(), Findings: findings, Tree: profile.Fingerprint(p),
+		t.Review.Passes = append(t.Review.Passes, task.Pass{N: len(t.Review.Passes) + 1, By: Tool(), At: task.Now(), Findings: findings, Tree: profile.FingerprintAt(p, t.Base),
 			// Marked only where the project allows it, so task files stay readable by older aitk otherwise.
 			Independent: independent && p.Config.SameToolIndependent()})
 		if t.Status == task.Implemented || t.Status == task.InProgress {

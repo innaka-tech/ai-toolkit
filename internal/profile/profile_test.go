@@ -238,3 +238,100 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 	}
 	return string(out)
 }
+
+// The default-branch refs are the agent's to write: moving main to HEAD must not let a link
+// the task committed hide a later code edit from the task's fingerprint.
+func TestFingerprintAtTaskBaseSurvivesRewrittenRefs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	commitFile(t, dir, "src/a.go")
+	commitFile(t, dir, "docs/ai/tasks/T-old.md")
+	base := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD"))
+	git(t, dir, "switch", "-q", "-c", "feature")
+	git(t, dir, "rm", "-rq", "docs/ai")
+	os.MkdirAll(filepath.Join(dir, "docs"), 0o755)
+	if err := os.Symlink("../src", filepath.Join(dir, "docs/ai")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "link")
+	git(t, dir, "branch", "-f", "main", "HEAD")
+	cfg := project.Config{}
+	cfg.Project.DefaultBranch = "main"
+	before := FingerprintAt(&project.Project{Root: dir, Config: cfg}, base)
+	if err := os.WriteFile(filepath.Join(dir, "src/a.go"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := &project.Project{Root: dir, Config: cfg}
+	if FingerprintAt(p, base) == before || Fresh(p, before, base) {
+		t.Fatal("a code edit behind a link the task committed left the task's fingerprint unchanged")
+	}
+}
+
+// A branch that moves docs/ai behind a new link can still close: aitk's own task file, which
+// aitk check writes evidence into, does not move the fingerprint. Other files there still do.
+func TestNewLinkKeepsAitkBookkeepingOutOfTheFingerprint(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	commitFile(t, dir, "src/a.go")
+	commitFile(t, dir, "docs/ai/tasks/T-ab12-x.md")
+	base := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD"))
+	git(t, dir, "switch", "-q", "-c", "feature")
+	git(t, dir, "mv", "docs/ai", "aidocs")
+	if err := os.Symlink("../aidocs", filepath.Join(dir, "docs/ai")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "move docs/ai")
+	cfg := project.Config{}
+	cfg.Project.DefaultBranch = "main"
+	before := FingerprintAt(&project.Project{Root: dir, Config: cfg}, base)
+	if err := os.WriteFile(filepath.Join(dir, "aidocs/tasks/T-ab12-x.md"), []byte("evidence\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := FingerprintAt(&project.Project{Root: dir, Config: cfg}, base); got != before {
+		t.Fatal("writing the task file under the new layout moved the fingerprint")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "aidocs/tool.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := FingerprintAt(&project.Project{Root: dir, Config: cfg}, base); got == before {
+		t.Fatal("a code file behind the new link must still move the fingerprint")
+	}
+}
+
+// A clone whose local main was never updated after the layout moved upstream: Diff's merge
+// base (the nearer one) decides, so aitk's files behind the link are still aitk's.
+func TestLayoutFromTheNearestMergeBase(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	root := t.TempDir()
+	up, clone := filepath.Join(root, "up"), filepath.Join(root, "clone")
+	git(t, root, "init", "-q", "-b", "main", up)
+	commitFile(t, up, "src/a.go")
+	commitFile(t, up, "docs/ai/tasks/T-old.md")
+	git(t, root, "clone", "-q", up, clone)
+	git(t, up, "mv", "docs", "documentation")
+	if err := os.Symlink("documentation", filepath.Join(up, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, up, "add", "-A")
+	git(t, up, "commit", "-q", "-m", "move docs")
+	git(t, clone, "fetch", "-q", "origin")
+	git(t, clone, "switch", "-q", "-c", "feature", "origin/main") // local main stays behind
+	if err := os.WriteFile(filepath.Join(clone, "documentation/ai/tasks/T-old.md"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := &project.Project{Root: clone, Config: project.Config{}}
+	p.Config.Project.DefaultBranch = "main"
+	if got := paths(Diff(p)); len(got) != 0 {
+		t.Fatalf("aitk's task file behind an upstream link counted as code: %v", got)
+	}
+}

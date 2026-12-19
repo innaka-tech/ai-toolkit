@@ -259,7 +259,7 @@ func (r *runner) one(c Candidate) (rt RunTask) {
 		if rt.Attempts > 1 && rt.Note != "" {
 			prompt = "The previous attempt did not finish: " + rt.Note + "\n\n" + prompt
 		}
-		before := profile.Fingerprint(p)
+		before := profile.FingerprintAt(p, t.Base)
 		ar := r.runAgent(prompt, t.ID)
 		tampered = append(tampered, guard.restore(p)...) // before verification and any commit
 		code, runErr := ar.code, ar.err
@@ -274,7 +274,7 @@ func (r *runner) one(c Candidate) (rt RunTask) {
 		}
 		// An agent that fails at once without touching anything is broken (not installed, bad
 		// flags, not logged in): stop the run instead of blaming the task.
-		if (code != 0 || runErr != nil) && ar.duration < agentStartupWindow && t.Status == task.InProgress && profile.Fingerprint(p) == before {
+		if (code != 0 || runErr != nil) && ar.duration < agentStartupWindow && t.Status == task.InProgress && profile.FingerprintAt(p, t.Base) == before {
 			// Code untouched, but the agent may have written its own task file (it is not in the
 			// fingerprint): the same rule as every failed attempt, so a forged pass or a lower
 			// profile cannot become the next attempt's baseline.
@@ -920,7 +920,7 @@ func (r *runner) decide(t *task.Task, snap protected, since string) (target, why
 		}
 	}
 	t.Evidence.RegressionTests = nil
-	tree := profile.Fingerprint(p)
+	tree := profile.FingerprintAt(p, t.Base)
 	if cmd := p.Config.Check.Cmd; cmd != "" {
 		timeout, err := time.ParseDuration(p.Config.CheckTimeout())
 		if err != nil {

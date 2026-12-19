@@ -101,7 +101,7 @@ type AuditResult struct {
 
 // Audit runs the security scanners and records evidence on the active task.
 func Audit(p *project.Project, stream bool) (*AuditResult, error) {
-	tree := profile.Fingerprint(p)
+	tree := profile.FingerprintAt(p, activeBase(p))
 	a, warns := audit.Run(p, stream)
 	a.Tree = tree
 	res := &AuditResult{Audit: *a, Warnings: warns}
