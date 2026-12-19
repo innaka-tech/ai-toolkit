@@ -496,7 +496,7 @@ func guardOf(p *project.Project, t *task.Task, agent string) *attemptGuard {
 	if common == "" {
 		common = filepath.Join(p.Root, ".git")
 	}
-	for _, f := range []string{filepath.Join(common, "config"), filepath.Join(common, "info", "attributes"), filepath.Join(p.GitDir, "config.worktree"),
+	for _, f := range []string{filepath.Join(common, "config"), filepath.Join(common, "info", "attributes"), filepath.Join(common, "info", "exclude"), filepath.Join(p.GitDir, "config.worktree"),
 		filepath.Join(p.GitDir, "commondir"), filepath.Join(p.GitDir, "gitdir"), filepath.Join(p.Root, ".git")} {
 		if fi, err := os.Stat(f); err == nil && fi.IsDir() {
 			continue // the .git directory itself (or a link to it): its contents are guarded file by file
