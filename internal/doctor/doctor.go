@@ -225,17 +225,34 @@ func Run(p *project.Project, fix bool) *Report {
 	}
 	// Adapters that drifted from what aitk installs.
 	env := adapters.DefaultEnv(p.Root)
+	env.Style = p.Config.StyleRules()
+	// One plan for the configured tools and AGENTS.md's style block, so --fix writes them in
+	// the right order; a tool whose files cannot be planned is skipped, not the whole check.
+	// Without tool files, the style block is still kept current.
+	var drifted []adapters.Change
 	if tools := adapters.Configured(env); len(tools) > 0 {
-		if cs, err := adapters.Plan(env, tools, false); err == nil && len(cs) > 0 {
-			var files []string
-			for _, c := range cs {
-				files = append(files, c.Rel)
+		var skipped []string
+		drifted, skipped, _ = adapters.PlanSkipping(env, tools, false)
+		for _, sk := range skipped {
+			if !strings.HasPrefix(sk, adapters.AgentsTool+": ") { // AGENTS.md: reported below
+				r.add("adapter file", "warn", "cannot update "+sk)
 			}
-			c := r.add("adapters", "warn", "drifted: "+strings.Join(files, ", "))
-			if fix && adapters.Apply(cs, "") == nil {
-				c.Fixed, c.Status = true, "ok"
-				r.Warns--
-			}
+		}
+	} else {
+		drifted, _ = adapters.StylePending(env)
+	}
+	if _, problem := adapters.StylePending(env); problem != "" {
+		r.add("style block", "warn", problem)
+	}
+	if len(drifted) > 0 {
+		var files []string
+		for _, c := range drifted {
+			files = append(files, c.Rel)
+		}
+		c := r.add("adapters", "warn", "drifted: "+strings.Join(files, ", "))
+		if fix && adapters.Apply(drifted, "") == nil {
+			c.Fixed, c.Status = true, "ok"
+			r.Warns--
 		}
 	}
 	// A missing check command when one can be detected.

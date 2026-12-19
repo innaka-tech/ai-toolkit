@@ -111,6 +111,8 @@ Keduanya bisa diatur di tiga tingkat; yang lebih spesifik menang:
 
 Mode karakter: `lite` mengerjakan yang diminta lalu menyebut opsi yang lebih kecil dalam satu baris; `full` (default) langsung mengerjakan perubahan terkecil yang benar-benar berfungsi; `ultra` mempertanyakan permintaan dulu sebelum mengerjakan; `off` tanpa aturan karakter. Mode bicara: `normal` (default), `lite` (kalimat ringkas), `caveman` (singkat dan blak-blakan). Keduanya instruksi untuk model, bukan gate: seberapa patuh agen bergantung pada modelnya.
 
+Berlaku di tool dan provider model mana pun (Claude, GPT, Gemini, Qwen, DeepSeek, model lokal): selain lewat `aitk brief` dan instruksi server MCP, aturan dari `aitk.toml` ditulis ke blok gaya di `AGENTS.md` dan ke file aturan tiap tool (Cursor, Windsurf, Cline, Roo, Kiro, Copilot, Junie), jadi aktif sejak pesan pertama walau agen tidak menjalankan `aitk brief`. `aitk init` menulisnya; setelah mengubah `[assistant]`, jalankan `aitk doctor --fix` (tidak memasang file tool baru) lalu commit; `aitk brief` mengingatkan kalau blok di `AGENTS.md` belum diperbarui, `aitk doctor` juga memeriksa file aturan tool. Override per orang (`AITK_*`) hanya berlaku lewat `aitk brief` dan MCP, tidak ditulis ke file tim.
+
 ### Anti-slop
 
 `aitk slop` memindai perubahan (atau `--all` untuk seluruh repo) dan melaporkan file:baris untuk: frasa klise (seamless, cutting-edge, delve), gaya chatbot ("Certainly!"), emoji di heading, komentar yang cuma mengulang kode, error yang ditelan (`catch {}`, `except: pass`), dan placeholder (lorem ipsum, `TODO: implement`). Hasilnya laporan, bukan gate; baris yang disengaja ditandai `aitk-slop: ignore`. `/aitk-deslop fix` membersihkan sisanya tanpa membuang validasi, error handling, atau keamanan.
@@ -231,6 +233,21 @@ Selama satu attempt, aitk menjaga `aitk.toml`, file task lain, field yang menent
 
 Satu binary statis, tanpa dependensi runtime selain git. Skrip juga memasang [osv-scanner](https://google.github.io/osv-scanner/) untuk `aitk audit` (lewati dengan `AITK_NO_SCANNER=1`; di tempat lain jalankan `aitk audit install`). Lalu jalankan `aitk setup` sekali.
 
+### Plugin Claude Code
+
+Pengguna Claude Code bisa memasang aitk sebagai plugin. Plugin membawa skill, semua slash command, hook sesi yang menjalankan `aitk brief`, dan server MCP. Binary `aitk` tetap dipasang dengan salah satu cara di atas, karena plugin tidak bisa memasang program.
+
+```bash
+claude plugin marketplace add innaka-tech/ai-toolkit
+claude plugin install aitk@innaka-tech
+```
+
+- Nama command jadi ber-namespace: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, dan seterusnya (bukan `/aitk-…`). Command tim di `docs/ai/commands` yang bernama sama dengan bawaan (`aitk-next.md`) tidak lagi menggantikannya; `aitk adapters sync` memberi peringatan supaya diganti nama.
+- Di luar proyek aitk, hook dan server MCP plugin diam dan tidak menambah tool. Butuh aitk 2.13.0 atau lebih baru; binary lama tetap jalan tanpa error, tapi server MCP-nya menampilkan tool di semua repo, dan di proyek yang sudah punya hook `aitk brief` sendiri brief muncul dua kali.
+- Setelah `claude plugin install`, jalankan `aitk setup` sekali supaya salinan skill, command, dan server MCP tingkat user dihapus (plugin sudah membawanya). Di proyek yang belum mengaktifkan plugin, skill proyek tetap ditulis untuk rekan tim tanpa plugin; `aitk adapters sync` memberi catatan bahwa skill tampil dua kali dan menyarankan mengaktifkannya untuk proyek. Proyek yang mematikannya (`"aitk@innaka-tech": false`) tidak diberi catatan, tapi di sana command `/aitk-…` tidak ada untuk orang yang sudah menjalankan `aitk setup` dengan plugin; skill, hook, dan MCP proyek tetap jalan.
+- Untuk seluruh tim, aktifkan di `.claude/settings.json` proyek: `"enabledPlugins": {"aitk@innaka-tech": true}`. Tiap orang tetap menjalankan `claude plugin install` sekali. Selama plugin aktif di sana, `aitk adapters sync` hanya menulis `CLAUDE.md` dan command tim sendiri dari `docs/ai/commands` untuk Claude Code, dan menghapus skill aitk lama di `.claude/skills`.
+- Hook dan server MCP dari file proyek lama tetap jalan; plugin mengalah supaya tidak ada yang berjalan dua kali.
+
 ## Dokumentasi
 
 Dokumentasi rinci masih berbahasa Inggris.
@@ -246,7 +263,7 @@ v2 adalah penulisan ulang toolkit bash v1 (masih tersedia di tag [`v1.0.0`](http
 
 - **Migrasi v2**: divalidasi pada 24 proyek v1 sungguhan. Semua termigrasi tanpa kehilangan data, `aitk doctor` melaporkan nol error, dan setiap brief muat dalam 4k token dan tampil dalam sekitar 100 ms.
 - **Run otonom**: divalidasi langsung dengan Claude Code dan Codex, yang menyelesaikan task sungguhan lewat `aitk run`, termasuk bug fix dengan test regresi.
-- **Review**: fitur otonom melewati tiga putaran review independen ditambah pass oleh Codex dan OpenCode. Di v2.11, review sampai 0 melewati 27 putaran review independen sampai nol temuan, dan pengamanan `aitk run` melewati sembilan putaran security review; setiap perbaikan punya test regresi yang gagal tanpa perbaikannya.
+- **Review**: fitur otonom melewati tiga putaran review independen ditambah pass oleh Codex dan OpenCode. Di v2.11, review sampai 0 melewati 27 putaran review independen sampai nol temuan, dan pengamanan `aitk run` melewati sembilan putaran security review; setiap perbaikan punya test regresi yang gagal tanpa perbaikannya. Di v2.12, aturan karakter dan gaya bicara di semua tool melewati tujuh putaran review independen sampai nol temuan. Di v2.13, plugin Claude Code melewati 20 putaran review independen sampai nol temuan.
 - **CI**: seluruh test suite berjalan dengan race detector di Linux, macOS, dan Windows.
 - **Dogfooding**: aitk dikembangkan dengan aitk.
 

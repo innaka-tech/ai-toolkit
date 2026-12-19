@@ -72,7 +72,7 @@ Besides working on their own, agents take commands. `aitk setup` and `aitk adapt
 
 **Standards built in**: `aitk standards` serves 14 development standards to every project and every agent (character, SDLC with Definition of Ready/Done, engineering, testing, security on OWASP/ASVS, API, database, operations and DR, git, review and finding format, documentation, AI agents, UX/WCAG, anti-slop). `aitk slop` lists generic AI output in the change (filler phrases, comments that restate code, swallowed errors, placeholders). A project overrides or extends any topic with `docs/ai/standards/<topic>.md`. `aitk debt` lists the `shortcut:` comments that record deliberate limits. See [standards](docs/how-to/standards.md).
 
-**Character and talk, three ways**: for the rest of a chat session, type `/aitk-lean ultra` or `/aitk-caveman full` (it lasts until you change it, type `off`, or say "normal mode"); for yourself in every project, `export AITK_CHARACTER=ultra AITK_TALK=caveman`; for the whole team in one project, `[assistant]` in `aitk.toml`. Character modes: `lite` builds what you asked and names the smaller option in one line, `full` (default) does the smallest change that fully works, `ultra` challenges the request first, `off` drops the rules. Talk modes: `normal` (default), `lite` (terse), `caveman` (short and blunt); code, commands, errors, questions for you, and the Skipped/Risk lines are never shortened. They are instructions to the model, not gates.
+**Character and talk, three ways**: for the rest of a chat session, type `/aitk-lean ultra` or `/aitk-caveman full` (it lasts until you change it, type `off`, or say "normal mode"); for yourself in every project, `export AITK_CHARACTER=ultra AITK_TALK=caveman`; for the whole team in one project, `[assistant]` in `aitk.toml`. Character modes: `lite` builds what you asked and names the smaller option in one line, `full` (default) does the smallest change that fully works, `ultra` challenges the request first, `off` drops the rules. Talk modes: `normal` (default), `lite` (terse), `caveman` (short and blunt); code, commands, errors, questions for you, and the Skipped/Risk lines are never shortened. They are instructions to the model, not gates. They work with any tool and model provider: besides `aitk brief` and the MCP server's instructions, the `aitk.toml` rules are written into a style block in `AGENTS.md` and each tool's rule file (Cursor, Windsurf, Cline, Roo, Kiro, Copilot, Junie), so they apply from the first message even when the agent never runs `aitk brief`. `aitk init` writes them; after changing `[assistant]`, run `aitk doctor --fix` (it installs no new tool files) and commit; `aitk brief` reminds you when the `AGENTS.md` block is stale, and `aitk doctor` also checks the tool rule files. Personal `AITK_*` overrides apply only through `aitk brief` and MCP, never in team files.
 
 **Automatic**: `[assistant]` in `aitk.toml` sets the character (`lite|full|ultra|off`) and reply style (`normal|lite|caveman`) for every agent session, and the brief picks the personas a task needs (migrations → `aitk-dba`, UI → `aitk-ux`, CI/Docker → `aitk-devops`, bug → `aitk-fix`, strict → `aitk-security`, code without tests → `aitk-qa`) and tells the agent to run them before close. See [automatic assistant](docs/how-to/assistant.md).
 
@@ -146,6 +146,21 @@ During an attempt aitk guards `aitk.toml`, other tasks' files, the fields that s
 
 One static binary, no runtime dependencies besides git. The script also installs [osv-scanner](https://google.github.io/osv-scanner/) for `aitk audit` (skip with `AITK_NO_SCANNER=1`; elsewhere run `aitk audit install`). Then run `aitk setup` once.
 
+### Claude Code plugin
+
+Claude Code users can install aitk as a plugin. It brings the skill, every slash command, a session hook that runs `aitk brief`, and the MCP server. The `aitk` binary is still installed one of the ways above: a plugin cannot install programs.
+
+```bash
+claude plugin marketplace add innaka-tech/ai-toolkit
+claude plugin install aitk@innaka-tech
+```
+
+- Commands are namespaced: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, and so on (not `/aitk-…`). A team command in `docs/ai/commands` named like a built-in (`aitk-next.md`) no longer replaces it; `aitk adapters sync` warns you to rename it.
+- Outside aitk projects the plugin's hook and MCP server stay silent and add no tools. This needs aitk 2.13.0 or later; an older binary still works without errors, but its MCP server lists tools in every repository, and in a project with its own `aitk brief` hook the brief shows twice.
+- After `claude plugin install`, run `aitk setup` once so the user-level skill, commands, and MCP server are removed (the plugin brings them). In a project that does not enable the plugin, the project skill is still written for teammates without it; `aitk adapters sync` notes that the skill shows twice and suggests enabling the plugin for the project. A project that turns it off (`"aitk@innaka-tech": false`) gets no note, but there `/aitk-…` commands are missing for anyone who ran `aitk setup` with the plugin; the project's skill, hook, and MCP server still work.
+- For a whole team, enable it in the project's `.claude/settings.json`: `"enabledPlugins": {"aitk@innaka-tech": true}`; each person still runs `claude plugin install` once. While it is enabled there, `aitk adapters sync` writes only `CLAUDE.md` and the team's own commands from `docs/ai/commands` for Claude Code, and removes the old aitk skill from `.claude/skills`.
+- A project's existing hook and MCP server keep working; the plugin yields so nothing runs twice.
+
 ## Documentation
 
 - [Tutorial: your first project in 10 minutes](docs/tutorial.md)
@@ -159,7 +174,7 @@ v2 is a rewrite of the v1 bash toolkit (still available at tag [`v1.0.0`](https:
 
 - **v2 migration**: validated on 24 real v1 projects. All migrate losslessly, `aitk doctor` reports zero errors, and every brief fits in 4k tokens and renders in about 100 ms.
 - **Autonomous runs**: validated live with Claude Code and Codex, which finished real tasks through `aitk run`, including bug fixes with regression tests.
-- **Reviews**: the autonomous features went through three independent review rounds plus passes by Codex and OpenCode. In v2.11, review until clean went through 27 independent review rounds to zero findings, and the `aitk run` guard through nine security review rounds; every fix has a regression test that fails without it.
+- **Reviews**: the autonomous features went through three independent review rounds plus passes by Codex and OpenCode. In v2.11, review until clean went through 27 independent review rounds to zero findings, and the `aitk run` guard through nine security review rounds; every fix has a regression test that fails without it. In v2.12, character and talk rules in every tool went through seven independent review rounds to zero findings. In v2.13, the Claude Code plugin went through 20 independent review rounds to zero findings.
 - **CI**: the full test suite runs with the race detector on Linux, macOS, and Windows.
 - **Dogfooding**: aitk is developed with aitk.
 

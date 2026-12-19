@@ -13,6 +13,7 @@ import (
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/fsx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/plugin"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/slash"
 	"github.com/innaka-tech/ai-toolkit/v2/skills"
 )
@@ -54,11 +55,14 @@ func globalTargets() []globalTarget {
 	return []globalTarget{
 		{"claude-code", []string{"claude"}, []string{".claude"}, func(e Env, rm bool) ([]Change, error) {
 			cs := []Change{blockChange(e, ".claude/CLAUDE.md", "user instructions: recognise aitk projects", rm)}
+			// With the aitk plugin on, it brings the skill, commands, and server: remove the
+			// user-level copies so nothing is listed or started twice.
+			own := rm || plugin.EnabledForUser(e.Home)
 			// A user-level Agent Skill: Claude Code loads it in every project and uses it when the
 			// repository is an aitk project (its description says so).
-			cs = append(cs, ownedFile(e, ".claude/skills/aitk/SKILL.md", "user-level Agent Skill: aitk workflow", skills.AitkSkill, rm))
-			cs = append(cs, globalCmds(e, ".claude/commands", "claude", rm)...)
-			return append(cs, claudeUserMCP(e, rm)...), nil
+			cs = append(cs, ownedFile(e, ".claude/skills/aitk/SKILL.md", "user-level Agent Skill: aitk workflow", skills.AitkSkill, own))
+			cs = append(cs, globalCmds(e, ".claude/commands", "claude", own)...)
+			return append(cs, claudeUserMCP(e, own)...), nil
 		}},
 		{"codex", []string{"codex"}, []string{".codex"}, func(e Env, rm bool) ([]Change, error) {
 			cs := []Change{blockChange(e, ".codex/AGENTS.md", "user instructions: recognise aitk projects", rm)}

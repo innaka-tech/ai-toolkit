@@ -17,6 +17,8 @@ import (
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/fsx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/plugin"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
 	"github.com/innaka-tech/ai-toolkit/v2/skills"
 )
 
@@ -51,6 +53,10 @@ type Env struct {
 	Root     string // project root
 	Home     string
 	LookPath func(string) (string, error)
+	// Style holds the project's character and talk rules (project.Config.StyleRules). Non-nil
+	// means they are written into every always-loaded file: the tool rule files and a style
+	// block in AGENTS.md (empty: the block is removed). Nil leaves AGENTS.md alone.
+	Style []string
 }
 
 // DefaultEnv uses the real machine.
@@ -156,6 +162,16 @@ const Pointer = "This repository uses aitk. Follow the \"Working in this reposit
 	"run `aitk brief` first, take a task with `aitk task next --start` (or continue the active one), run `aitk check`\n" +
 	"until it passes, then `aitk close --summary \"…\" --knowledge \"…|none\"`. If the aitk MCP tools are available, they do the same.\n"
 
+// pointer is Pointer plus the project's style rules, for files a tool loads on its own.
+func pointer(e Env) string { return withStyle(e, Pointer) }
+
+func withStyle(e Env, text string) string {
+	if sec := style.Section(e.Style); sec != "" {
+		return text + "\n" + sec
+	}
+	return text
+}
+
 const blockBegin, blockEnd = "<!-- aitk:pointer:begin -->", "<!-- aitk:pointer:end -->"
 
 // findBlock locates the one aitk block in s. Missing markers are fine (no block yet); anything
@@ -222,7 +238,7 @@ func withoutBlock(before []byte, begin, end string) ([]byte, string) {
 // blockFile adds the pointer block to a markdown file that may be hand-written.
 func blockFile(e Env, rel, what string) Change {
 	p, before := projectFile(e, rel)
-	after, problem := withBlock(before, blockBegin, blockEnd, Pointer)
+	after, problem := withBlock(before, blockBegin, blockEnd, pointer(e))
 	return Change{Path: p, Rel: rel, What: what, before: before, after: after, problem: problem}
 }
 
@@ -236,9 +252,17 @@ func ruleFile(e Env, rel, what, content string) Change {
 // (a JSONC config, an unreadable file, unbalanced markers) is an error when that one tool was
 // asked for, and otherwise skips that change and is reported by PlanSkipping.
 func Plan(e Env, tools []string, global bool) ([]Change, error) {
-	cs, skipped, err := PlanSkipping(e, tools, global)
-	if err == nil && len(skipped) > 0 && len(tools) == 1 && tools[0] != "all" {
-		return nil, fmt.Errorf("%s", skipped[0])
+	return plan(e, tools, global, e.Style != nil)
+}
+
+func plan(e Env, tools []string, global, agents bool) ([]Change, error) {
+	cs, skipped, err := planSkipping(e, tools, global, agents)
+	if err == nil && len(tools) == 1 && tools[0] != "all" {
+		for _, sk := range skipped {
+			if !strings.HasPrefix(sk, AgentsTool+": ") { // AGENTS.md is not the tool that was asked for
+				return nil, fmt.Errorf("%s", sk)
+			}
+		}
 	}
 	return cs, err
 }
@@ -257,8 +281,67 @@ func Notes() []string {
 	return lastNotes
 }
 
+// AgentsTool names the AGENTS.md style block in changes and doctor output. It belongs to no one
+// tool: every tool that reads AGENTS.md (Codex, OpenCode, Claude Code, Gemini CLI, Aider, …)
+// gets the rules from it.
+const AgentsTool = "agents-md"
+
+// agentsStyle puts the style rules in their own block of AGENTS.md (content before), after
+// aitk's protocol block. No rules remove the block.
+func agentsStyle(e Env, path string, before []byte) Change {
+	c := Change{Tool: AgentsTool, Path: path, Rel: "AGENTS.md", What: "style rules from aitk.toml [assistant]", before: before}
+	// An all-CRLF file (a core.autocrlf checkout) is edited as LF and written back as CRLF, so a
+	// current block is not drift and the file keeps one line ending. Other files, mixed ones
+	// included, are edited as they are.
+	text, crlf := before, bytes.Contains(before, []byte("\r\n")) && bytes.Count(before, []byte("\n")) == bytes.Count(before, []byte("\r\n"))
+	if crlf {
+		text = bytes.ReplaceAll(before, []byte("\r\n"), []byte("\n"))
+	}
+	if len(bytes.TrimSpace(before)) == 0 {
+		c.after = before // no AGENTS.md: aitk init and doctor --fix create it with the protocol block first
+		return c
+	}
+	sec := style.Section(e.Style)
+	if sec == "" {
+		c.after, c.problem = withoutBlock(text, style.Begin, style.End)
+	} else {
+		c.after, c.problem = withBlock(text, style.Begin, style.End, sec)
+	}
+	switch {
+	case bytes.Equal(c.after, text):
+		c.after = before
+	case crlf:
+		c.after = bytes.ReplaceAll(c.after, []byte("\n"), []byte("\r\n"))
+	}
+	return c
+}
+
+// StylePending returns the AGENTS.md style change when the block does not match e.Style (none
+// when it does, or when e.Style is nil), or why it cannot be written.
+func StylePending(e Env) ([]Change, string) {
+	if e.Style == nil {
+		return nil, ""
+	}
+	p, before := projectFile(e, "AGENTS.md")
+	c := agentsStyle(e, p, before)
+	if c.problem == "" && !bytes.Equal(c.before, c.after) {
+		c.problem = unsafeTarget(c.Path) // only a file that would be written must be writable
+	}
+	if c.problem != "" {
+		return nil, c.Rel + ": " + c.problem
+	}
+	if bytes.Equal(c.before, c.after) {
+		return nil, ""
+	}
+	return []Change{c}, ""
+}
+
 // PlanSkipping is Plan that keeps going past problems and lists them.
 func PlanSkipping(e Env, tools []string, global bool) ([]Change, []string, error) {
+	return planSkipping(e, tools, global, e.Style != nil)
+}
+
+func planSkipping(e Env, tools []string, global, agents bool) ([]Change, []string, error) {
 	as, err := pick(e, tools)
 	if err != nil {
 		return nil, nil, err
@@ -270,6 +353,11 @@ func PlanSkipping(e Env, tools []string, global bool) ([]Change, []string, error
 		lastNotes = notes
 		notesMu.Unlock()
 	}()
+	type planned struct {
+		name string
+		cs   []Change
+	}
+	var plans []planned
 	for _, a := range as {
 		cs, err := a.project(e)
 		if err != nil {
@@ -284,20 +372,41 @@ func PlanSkipping(e Env, tools []string, global bool) ([]Change, []string, error
 			}
 			cs = append(cs, g...)
 		}
-		for _, c := range cs {
-			if c.problem == "" && len(c.Run) == 0 {
+		plans = append(plans, planned{a.name, cs})
+	}
+	if agents {
+		// Last, and from what the tools' changes leave in AGENTS.md: a tool file can be a symlink
+		// to it (CLAUDE.md -> AGENTS.md), and Apply writes in order.
+		p, before := projectFile(e, "AGENTS.md")
+		real, rerr := filepath.EvalSymlinks(p)
+		for _, pl := range plans {
+			for _, c := range pl.cs {
+				if rerr != nil || c.problem != "" || len(c.Run) > 0 || c.Delete {
+					continue
+				}
+				if r, err := filepath.EvalSymlinks(c.Path); err == nil && r == real {
+					before = c.after
+				}
+			}
+		}
+		plans = append(plans, planned{AgentsTool, []Change{agentsStyle(e, p, before)}})
+	}
+	for _, pl := range plans {
+		for _, c := range pl.cs {
+			writes := !bytes.Equal(c.before, c.after) || c.Delete && len(c.before) > 0
+			if c.problem == "" && len(c.Run) == 0 && writes { // a file that stays as it is need not be writable
 				c.problem = unsafeTarget(c.Path)
 			}
 			if c.problem != "" {
 				if c.note {
-					notes = append(notes, a.name+": "+c.Rel+": "+c.problem)
+					notes = append(notes, pl.name+": "+c.Rel+": "+c.problem)
 				} else {
-					skipped = append(skipped, a.name+": "+c.Rel+": "+c.problem)
+					skipped = append(skipped, pl.name+": "+c.Rel+": "+c.problem)
 				}
 				continue
 			}
 			if len(c.Run) > 0 || !bytes.Equal(c.before, c.after) || c.Delete && len(c.before) > 0 {
-				c.Tool = a.name
+				c.Tool = pl.name
 				out = append(out, c)
 			}
 		}
@@ -367,6 +476,13 @@ func Apply(cs []Change, backupDir string) error {
 			if err := os.Remove(c.Path); err != nil && !os.IsNotExist(err) {
 				return err
 			}
+			if dir := filepath.Dir(c.Path); filepath.Base(dir) == "aitk" {
+				// An Agent Skill folder of aitk's own: goes only when it is a real, empty folder
+				// (os.Remove would drop a linked one whatever it holds).
+				if info, err := os.Lstat(dir); err == nil && info.IsDir() {
+					os.Remove(dir)
+				}
+			}
 			continue
 		}
 		if err := fsx.WriteFileKeep(c.Path, c.after, 0o644); err != nil {
@@ -383,6 +499,11 @@ func Apply(cs []Change, backupDir string) error {
 func Configured(e Env) []string {
 	var out []string
 	for _, a := range all() {
+		if a.name == "claude-code" && plugin.EnabledForProject(e.Root) {
+			// The plugin is the setup; the project may hold no aitk file at all.
+			out = append(out, a.name)
+			continue
+		}
 		cs, err := a.project(e)
 		if err != nil {
 			continue
@@ -403,7 +524,7 @@ func Doctor(e Env, global bool) []Status {
 	for _, a := range all() {
 		s := Status{Tool: a.name, Installed: a.installed(e)}
 		if s.Installed {
-			cs, err := Plan(e, []string{a.name}, global)
+			cs, err := plan(e, []string{a.name}, global, false)
 			if err != nil {
 				s.Pending = []string{err.Error()}
 			}
@@ -412,6 +533,18 @@ func Doctor(e Env, global bool) []Status {
 			}
 			s.Current = err == nil && len(cs) == 0
 		}
+		out = append(out, s)
+	}
+	if e.Style != nil { // the AGENTS.md style block, read by every tool that reads AGENTS.md
+		s := Status{Tool: AgentsTool, Installed: true}
+		cs, problem := StylePending(e)
+		if problem != "" {
+			s.Pending = []string{problem}
+		}
+		for _, c := range cs {
+			s.Pending = append(s.Pending, c.Rel+": "+c.What)
+		}
+		s.Current = len(s.Pending) == 0
 		out = append(out, s)
 	}
 	return out
@@ -504,7 +637,51 @@ func stdioEntry() map[string]any {
 	return map[string]any{"command": mcpCommand[0], "args": mcpCommand[1:]}
 }
 
+// shadowWarnings flag team commands named like a built-in: with the plugin the built-in is
+// /aitk:<name> and the team's copy no longer replaces it.
+func shadowWarnings(team []slash.Command) []Change {
+	builtin := map[string]bool{}
+	for _, b := range slash.Builtins() {
+		builtin[b.Name] = true
+	}
+	var out []Change
+	for _, c := range team {
+		if name := plugin.CommandName(c.Name); builtin[c.Name] {
+			out = append(out, Change{Rel: slash.ProjectDir, What: "project command", note: true,
+				problem: fmt.Sprintf("%s: with the aitk plugin this no longer replaces the built-in; /%s and the plugin's /aitk:%s are both listed and aitk's skill points to /aitk:%s; rename it", c.Source, c.Name, name, name)})
+		}
+	}
+	return out
+}
+
 func claudeProject(e Env) ([]Change, error) {
+	if !plugin.ProjectDecides(e.Root) && plugin.EnabledHere(e.Root, e.Home) {
+		// The plugin is on for this user only (user or local settings). The project's files are the team's, so they stay
+		// for teammates without it, but this user sees the skill twice; say how to settle it.
+		cs, err := claudeFiles(e)
+		cs = append(cs, Change{Rel: ".claude/settings.json", What: "aitk plugin", note: true,
+			problem: "the aitk plugin is on for you but not for this project: its skill is listed next to the project's, which points to /aitk-<name> commands the plugin names /aitk:<name>; add \"aitk@innaka-tech\": true to enabledPlugins here so sync drops the project copies"})
+		return append(cs, shadowWarnings(projectCommands(e))...), err
+	}
+	return claudeFiles(e)
+}
+
+func claudeFiles(e Env) ([]Change, error) {
+	if plugin.EnabledForProject(e.Root) {
+		// The team gets the hook, server, skill, and commands from the aitk plugin; the project
+		// keeps CLAUDE.md importing AGENTS.md (the workflow and style rules) and the team's own
+		// commands from docs/ai/commands, which the plugin does not carry. The skill aitk wrote
+		// before would be listed next to the plugin's, so it goes; the server and hook stay,
+		// and the plugin's yield to them.
+		cs := []Change{claudeImport(e)}
+		if sp, sb := projectFile(e, ".claude/skills/aitk/SKILL.md"); len(sb) > 0 && bytes.Contains(sb, []byte("aitk")) {
+			cs = append(cs, Change{Path: sp, Rel: ".claude/skills/aitk/SKILL.md", What: "remove: the plugin brings the skill", before: sb, Delete: true})
+		}
+		team := projectCommands(e)
+		cs = append(cs, projectCmds(e, ".claude/commands", "claude", team)...)
+		cs = append(cs, shadowWarnings(team)...)
+		return append(cs, commandWarnings(e)...), nil
+	}
 	var cs []Change
 	p, _ := projectFile(e, ".mcp.json")
 	c, err := jsonChange(p, ".mcp.json", "register aitk MCP server", false, setServer("mcpServers", stdioEntry()))
@@ -518,6 +695,15 @@ func claudeProject(e Env) ([]Change, error) {
 		return nil, err
 	}
 	cs = append(cs, c)
+	cs = append(cs, claudeImport(e))
+	sp, sb := projectFile(e, ".claude/skills/aitk/SKILL.md")
+	cs = append(cs, Change{Path: sp, Rel: ".claude/skills/aitk/SKILL.md", What: "Agent Skill: aitk workflow", before: sb, after: skills.AitkSkill})
+	cs = append(cs, projectCmds(e, ".claude/commands", "claude", projectCommands(e))...)
+	return append(cs, commandWarnings(e)...), nil
+}
+
+// claudeImport makes CLAUDE.md start with @AGENTS.md.
+func claudeImport(e Env) Change {
 	p, before := projectFile(e, "CLAUDE.md")
 	after := before
 	if !bytes.Contains(before, []byte("@AGENTS.md")) {
@@ -527,11 +713,7 @@ func claudeProject(e Env) ([]Change, error) {
 			after = append([]byte("@AGENTS.md\n\n"), before...)
 		}
 	}
-	cs = append(cs, Change{Path: p, Rel: "CLAUDE.md", What: "import AGENTS.md", before: before, after: after})
-	sp, sb := projectFile(e, ".claude/skills/aitk/SKILL.md")
-	cs = append(cs, Change{Path: sp, Rel: ".claude/skills/aitk/SKILL.md", What: "Agent Skill: aitk workflow", before: sb, after: skills.AitkSkill})
-	cs = append(cs, projectCmds(e, ".claude/commands", "claude", projectCommands(e))...)
-	return append(cs, commandWarnings(e)...), nil
+	return Change{Path: p, Rel: "CLAUDE.md", What: "import AGENTS.md", before: before, after: after}
 }
 
 func opencodeProject(e Env) ([]Change, error) {
@@ -615,7 +797,7 @@ func copilotProject(e Env) ([]Change, error) {
 }
 
 func windsurfProject(e Env) ([]Change, error) {
-	cs := []Change{ruleFile(e, ".windsurf/rules/aitk.md", "always-on rule: follow AGENTS.md", "---\ntrigger: always_on\n---\n\n# aitk\n\n"+Pointer)}
+	cs := []Change{ruleFile(e, ".windsurf/rules/aitk.md", "always-on rule: follow AGENTS.md", "---\ntrigger: always_on\n---\n\n# aitk\n\n"+pointer(e))}
 	return append(cs, projectCmds(e, ".windsurf/workflows", "windsurf", allCommands(e))...), nil
 }
 
@@ -624,7 +806,7 @@ func clineProject(e Env) ([]Change, error) {
 	if info, err := os.Stat(filepath.Join(e.Root, ".clinerules")); err == nil && !info.IsDir() {
 		return []Change{blockFile(e, ".clinerules", "rule: follow AGENTS.md")}, nil
 	}
-	return []Change{ruleFile(e, ".clinerules/aitk.md", "rule: follow AGENTS.md", "# aitk\n\n"+Pointer)}, nil
+	return []Change{ruleFile(e, ".clinerules/aitk.md", "rule: follow AGENTS.md", "# aitk\n\n"+pointer(e))}, nil
 }
 
 func rooProject(e Env) ([]Change, error) {
@@ -633,7 +815,7 @@ func rooProject(e Env) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []Change{ruleFile(e, ".roo/rules/aitk.md", "rule: follow AGENTS.md", "# aitk\n\n"+Pointer), c}, nil
+	return []Change{ruleFile(e, ".roo/rules/aitk.md", "rule: follow AGENTS.md", "# aitk\n\n"+pointer(e)), c}, nil
 }
 
 func junieProject(e Env) ([]Change, error) {
@@ -684,7 +866,7 @@ func kiroProject(e Env) ([]Change, error) {
 		return nil, err
 	}
 	sp, sb := projectFile(e, ".kiro/steering/aitk.md")
-	return []Change{c, {Path: sp, Rel: ".kiro/steering/aitk.md", What: "steering: follow AGENTS.md", before: sb, after: []byte(steering)}}, nil
+	return []Change{c, {Path: sp, Rel: ".kiro/steering/aitk.md", What: "steering: follow AGENTS.md", before: sb, after: []byte(withStyle(e, steering))}}, nil
 }
 
 const cursorRule = `---
@@ -703,7 +885,7 @@ func cursorProject(e Env) ([]Change, error) {
 		return nil, err
 	}
 	rp, rb := projectFile(e, ".cursor/rules/aitk.mdc")
-	cs := []Change{c, {Path: rp, Rel: ".cursor/rules/aitk.mdc", What: "always-on rule: follow AGENTS.md", before: rb, after: []byte(cursorRule)}}
+	cs := []Change{c, {Path: rp, Rel: ".cursor/rules/aitk.mdc", What: "always-on rule: follow AGENTS.md", before: rb, after: []byte(withStyle(e, cursorRule))}}
 	return append(cs, projectCmds(e, ".cursor/commands", "cursor", projectCommands(e))...), nil // built-ins: ~/.cursor/commands (aitk setup)
 }
 

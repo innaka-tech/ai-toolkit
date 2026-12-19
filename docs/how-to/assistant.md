@@ -22,6 +22,19 @@ One person can use a different style without changing the team's file:
 export AITK_TALK=caveman AITK_CHARACTER=ultra
 ```
 
+## With any tool and any model
+
+The rules are plain text for the model, so they work with any provider (Claude, GPT, Gemini, Qwen, DeepSeek, a local model). So that they apply even when an agent never runs `aitk brief`, aitk also writes them into the files each tool loads on its own:
+
+| Where | Who reads it | Person's `AITK_*` override |
+|---|---|---|
+| `aitk brief` | every agent that runs it (SessionStart hook in Claude Code and Gemini CLI) | yes |
+| MCP server instructions | every tool with the aitk MCP server, at startup | yes |
+| Style block in `AGENTS.md` (`<!-- aitk:style:begin -->`) | Codex, OpenCode, Claude Code, Gemini CLI, Qwen Code, Aider, Amp, Zed, … | no (committed for the team) |
+| Tool rule files (`.windsurf/rules/aitk.md`, `.clinerules/aitk.md`, `.roo/rules/aitk.md`, `.kiro/steering/aitk.md`, `.cursor/rules/aitk.mdc`, `.github/copilot-instructions.md`, `.junie/guidelines.md`) | that tool, in every session | no |
+
+`aitk init` writes them. After changing `[assistant]` in `aitk.toml`, run `aitk doctor --fix` and commit: it rewrites AGENTS.md and the rule files of tools already set up, and installs no new tool files (`aitk adapters sync` does the same but also installs files for every detected tool). Until then `aitk brief` says the AGENTS.md block is stale, and `aitk doctor` reports every stale file. aitk never creates AGENTS.md for the style block alone. With `character = "off"` and `talk = "normal"` the style block is removed. How closely an agent follows the rules still depends on the model.
+
 ## When a persona runs
 
 | Signal | Persona | Standards |

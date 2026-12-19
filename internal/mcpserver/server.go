@@ -9,7 +9,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/slash"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"io"
 	"net/http"
@@ -36,9 +38,29 @@ If unsure, blocked, the change is risky, or check fails twice: close with status
 Never accept user acceptance (UAT) for the user. If brief reports E_NOT_A_PROJECT, this repository does not use aitk: ignore these tools.
 Errors include a "fix" with the exact next step.`
 
+// serverInstructions adds the project's character and talk rules, with the person's AITK_*
+// overrides, so a tool that loads MCP instructions has them before brief is ever called.
+func serverInstructions(root string) string {
+	p, err := project.Open(root)
+	if err != nil {
+		return instructions // not an aitk project, or aitk.toml is invalid: brief says why
+	}
+	rules := style.Rules(p.Config.CharacterMode(), p.Config.TalkMode())
+	if len(rules) == 0 {
+		return instructions
+	}
+	return instructions + "\nHow to work and talk in this project (aitk.toml [assistant]):\n- " + strings.Join(rules, "\n- ")
+}
+
+// Empty is a server with no tools and no instructions, for the Claude Code plugin where aitk
+// does not apply or another aitk server already serves the project.
+func Empty(version string) *mcp.Server {
+	return mcp.NewServer(&mcp.Implementation{Name: "aitk", Title: "aitk", Version: version}, nil)
+}
+
 // New builds the server for the project at root.
 func New(root, version string, exec Exec) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "aitk", Title: "aitk", Version: version}, &mcp.ServerOptions{Instructions: instructions})
+	s := mcp.NewServer(&mcp.Implementation{Name: "aitk", Title: "aitk", Version: version}, &mcp.ServerOptions{Instructions: serverInstructions(root)})
 	h := &handler{root: root, exec: exec}
 	add(s, h, "brief", "Call this first in every session, without being asked. The bounded session brief: active task, open criteria, last handoff, relevant knowledge, conventions, rules, next commands.",
 		func(in briefIn) []string {

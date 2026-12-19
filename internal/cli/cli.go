@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/adapters"
@@ -33,6 +34,7 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/migrate"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/ops"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/plugin"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/plugins"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/schema"
@@ -298,8 +300,24 @@ func (a *app) initCmd() *cobra.Command {
 		// The project files for detected AI tools (instructions, MCP server, session hook) make
 		// every agent start from aitk brief without another step.
 		if !noAdapters {
-			if pr, err := project.Repo(dir); err == nil {
-				if cs, skipped, err := adapters.PlanSkipping(adapters.DefaultEnv(pr.Root), nil, false); err != nil {
+			var env adapters.Env
+			pr, err := project.Open(dir) // the team's aitk.toml [assistant], not the defaults
+			var ae *apperr.Error
+			switch {
+			case err == nil:
+				env = adapterEnv(pr)
+			case errors.As(err, &ae) && ae.Code == "E_NOT_A_PROJECT":
+				// --dry-run of a first init: no aitk.toml yet, so the defaults init would write.
+				if pr, err = project.Repo(dir); err == nil {
+					env = adapterEnv(pr)
+				}
+			default:
+				// An invalid aitk.toml: its style rules are unknown, and every rule file carries
+				// them, so leave the AI tools' files alone.
+				warns = append(warns, "aitk.toml: "+err.Error()+"; AI tool files not updated (fix it, then run aitk adapters sync)")
+			}
+			if err == nil {
+				if cs, skipped, err := adapters.PlanSkipping(env, nil, false); err != nil {
 					warns = append(warns, "adapters: "+err.Error())
 				} else {
 					for _, sk := range skipped {
@@ -408,6 +426,10 @@ func (a *app) briefCmd() *cobra.Command {
 	c.Flags().StringVar(&id, "task", "", "brief for this task instead of the active one")
 	c.RunE = a.wrap(func(*cobra.Command, []string) (*result, error) {
 		p, err := a.open()
+		// Started by the Claude Code plugin's hook (AITK_PLUGIN=1): it is on in every project.
+		if plugin.Active() && (noConfig(err) || err == nil && plugin.ProjectRunsBrief(p.Root)) {
+			return &result{}, nil // the plugin is on in every project; only aitk projects without their own hook get the brief
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1072,7 +1094,7 @@ func (a *app) mcpCmd() *cobra.Command {
 			root = p.Root
 		}
 		exec := func(args []string, stdout, stderr *bytes.Buffer) int { return Execute(args, stdout, stderr) }
-		s := mcpserver.New(root, Version, exec)
+		s := mcpServerFor(root, exec)
 		var err error
 		if addr != "" {
 			err = mcpserver.ServeHTTP(addr, s)
@@ -1085,6 +1107,47 @@ func (a *app) mcpCmd() *cobra.Command {
 		return nil
 	}
 	return c
+}
+
+// mcpServerFor builds the server. Started by the Claude Code plugin (AITK_PLUGIN=1), it offers
+// nothing where aitk does not apply or already runs, and clears the variable so the tools
+// (brief among them) behave as usual.
+func mcpServerFor(root string, exec mcpserver.Exec) *mcp.Server {
+	yield := plugin.Active() && pluginMCPYields(root)
+	os.Unsetenv(plugin.Env)
+	if yield {
+		return mcpserver.Empty(Version)
+	}
+	return mcpserver.New(root, Version, exec)
+}
+
+// noConfig reports a repository without aitk.toml (not an aitk project, or a v1 one): the
+// plugin's hook stays out of it, and so do its brief and server.
+func noConfig(err error) bool {
+	var ae *apperr.Error
+	return errors.As(err, &ae) && (ae.Code == "E_NOT_A_PROJECT" || ae.Code == "E_NEEDS_MIGRATION")
+}
+
+// pluginMCPYields reports whether the plugin's server should offer nothing: outside an aitk
+// project, or when the project or user already registers aitk's own server.
+func pluginMCPYields(root string) bool {
+	if _, err := project.Open(root); noConfig(err) {
+		return true
+	}
+	home, _ := os.UserHomeDir()
+	roots := []string{root}
+	if p, err := project.Repo(root); err == nil && filepath.Base(p.CommonDir) == ".git" {
+		roots = append(roots, filepath.Dir(p.CommonDir)) // Claude keys a worktree's local-scope servers by the main checkout
+	}
+	return plugin.HasOwnMCP(home, roots...)
+}
+
+// adapterEnv is the machine plus the project's style rules, so every adapter run keeps the
+// always-loaded files (AGENTS.md, tool rule files) in line with aitk.toml [assistant].
+func adapterEnv(p *project.Project) adapters.Env {
+	e := adapters.DefaultEnv(p.Root)
+	e.Style = p.Config.StyleRules()
+	return e
 }
 
 func (a *app) adaptersCmd() *cobra.Command {
@@ -1100,7 +1163,7 @@ func (a *app) adaptersCmd() *cobra.Command {
 		if err != nil {
 			return nil, err
 		}
-		cs, skipped, err := adapters.PlanSkipping(adapters.DefaultEnv(p.Root), tools, global)
+		cs, skipped, err := adapters.PlanSkipping(adapterEnv(p), tools, global)
 		if err != nil {
 			return nil, apperr.Usage("%v", err)
 		}
@@ -1122,10 +1185,20 @@ func (a *app) adaptersCmd() *cobra.Command {
 			}
 			b.WriteString("done. Make sure `aitk` is on PATH for every tool; commit the project files so teammates get them.")
 		}
+		// Notes are the user's own choices (a file of theirs with our name, a team command named
+		// like a built-in): not pending changes, but worth seeing once.
+		notes := adapters.Notes()
+		for _, n := range notes {
+			b.WriteString("\nnote: " + n)
+		}
 		if cs == nil {
 			cs = []adapters.Change{}
 		}
-		return &result{data: map[string]any{"changes": cs, "skipped": skipped, "dry_run": dry}, human: b.String(), warnings: skipWarns}, nil
+		data := map[string]any{"changes": cs, "skipped": skipped, "dry_run": dry}
+		if len(notes) > 0 {
+			data["notes"] = notes
+		}
+		return &result{data: data, human: b.String(), warnings: skipWarns}, nil
 	})
 	doc := &cobra.Command{Use: "doctor", Short: "Report which tools are installed and whether their adapters are current", Args: cobra.NoArgs}
 	doc.Flags().BoolVar(&global, "global", false, "include user-level config")
@@ -1134,7 +1207,7 @@ func (a *app) adaptersCmd() *cobra.Command {
 		if err != nil {
 			return nil, err
 		}
-		st := adapters.Doctor(adapters.DefaultEnv(p.Root), global)
+		st := adapters.Doctor(adapterEnv(p), global)
 		var b strings.Builder
 		var warns []string
 		for _, s := range st {

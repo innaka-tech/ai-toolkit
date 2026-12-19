@@ -21,18 +21,31 @@
 | Qwen Code | `.qwen/settings.json` `context.fileName` includes `AGENTS.md` | `.qwen/settings.json` `mcpServers.aitk` | — |
 | Amp, Zed, Jules, Factory, others | `AGENTS.md` (native) | — | git hooks only |
 
-Rule files for tools other than Claude Code, Codex, OpenCode, and Gemini carry one short pointer to the AGENTS.md block (`adapters.Pointer`), so the workflow has one source of truth. `--tool all` writes every tool's files regardless of detection.
+Rule files for tools other than Claude Code, Codex, OpenCode, and Gemini carry one short pointer to the AGENTS.md block (`adapters.Pointer`), so the workflow has one source of truth. Every sync also writes the project's character and talk rules (`aitk.toml [assistant]`, without the per-person `AITK_*` overrides) into those rule files and into a separate style block in `AGENTS.md` (`<!-- aitk:style:begin -->` … `<!-- aitk:style:end -->`, after the protocol block; removed when there are no rules), shown as `agents-md` in `aitk adapters sync`/`doctor`. The MCP server's instructions carry the same rules with the overrides applied (docs/how-to/assistant.md). `--tool all` writes every tool's files regardless of detection.
 
 Rules:
 
 - Tools are detected by their executable on PATH, their project directory, or (Copilot, Cline, Roo Code) their editor extension; `--tool` selects explicitly.
 - Project files are written in the repository (reviewable in `git diff`, shared with teammates on commit). User-level files change only with `--global` and are copied to `$XDG_STATE_HOME/aitk/backups/<timestamp>/` first.
 - JSON configs are edited key by key: other keys, their order, and their values are preserved; aitk only owns the `aitk` server entry and its own `aitk brief` hook. Files that are not plain JSON (e.g. JSONC with comments) are refused with an explanation, never rewritten.
-- Text files: aitk writes only between its markers (`<!-- aitk:begin v=2 -->`, `<!-- aitk:pointer:begin -->`, `<!-- aitk:global:begin -->`, `# aitk:begin`) or files it owns (`.kiro/steering/aitk.md`, `.cursor/rules/aitk.mdc`, `.windsurf/rules/aitk.md`, `.roo/rules/aitk.md`, `.clinerules/aitk.md`).
+- Text files: aitk writes only between its markers (`<!-- aitk:begin v=2 -->`, `<!-- aitk:style:begin -->`, `<!-- aitk:pointer:begin -->`, `<!-- aitk:global:begin -->`, `# aitk:begin`) or files it owns (`.kiro/steering/aitk.md`, `.cursor/rules/aitk.mdc`, `.windsurf/rules/aitk.md`, `.roo/rules/aitk.md`, `.clinerules/aitk.md`).
 - Re-running with no changes MUST be a no-op. `aitk adapters doctor` reports tools whose adapters are missing or outdated, and warns when `aitk` is not on PATH.
 - Each adapter has fixture tests: existing user config, expected result, and a no-op re-run.
 - Secrets are never written by adapters.
 - `aitk mcp` starts even outside an aitk project, so a global registration is safe: tools then return `E_NOT_A_PROJECT` with its fix.
+
+## Claude Code plugin
+
+The repository is also a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`, marketplace `innaka-tech`) listing one plugin, `aitk` (`plugins/aitk/`):
+
+| Part | File | Behaviour |
+|---|---|---|
+| Skill | `skills/aitk/SKILL.md` | the embedded skill, mentions rewritten to `/aitk:<name>` and the MCP tools named `mcp__plugin_aitk_aitk__*` (or `mcp__aitk__*` when a server set up without the plugin serves them, as the yield rules below decide) |
+| Commands | `commands/<name>.md` | every built-in command; `aitk-` is dropped because the plugin namespaces it (`/aitk:lean`) |
+| Hook | `hooks/hooks.json` | `SessionStart` (`startup\|resume\|compact`): only when the git root has `aitk.toml`, `AITK_PLUGIN=1 aitk brief` if `aitk` is on PATH, else a one-line install hint |
+| MCP | `.mcp.json` | `aitk mcp` with `AITK_PLUGIN=1` |
+
+`AITK_PLUGIN=1` makes both yield: `brief` prints nothing outside an aitk project or when the project's `.claude/settings*.json` already runs `aitk brief`; `mcp` serves no tools and no instructions outside an aitk project or when the project's `.mcp.json` (unless the user declined it in `disabledMcpjsonServers`) or the user's `~/.claude.json` (user scope, or local scope under the checkout or, for a worktree, the main checkout) already registers `aitk` (not switched off in `/mcp`, `disabledMcpServers`), and clears the variable before serving. It is an environment variable rather than a flag so that an older binary ignores it instead of failing; the hook's shell check keeps an older binary out of repositories without `aitk.toml`. Enabling the plugin in a project also removes the skill aitk wrote to `.claude/skills/aitk/` before; the team's own commands from `docs/ai/commands` are still generated (the plugin carries only the built-ins; one named like a built-in, `aitk-next.md`, no longer replaces it, so sync warns to rename it), and the project counts as set up for `aitk doctor`; and the project's server and hook stay, with the plugin yielding to them. An older binary ignores `AITK_PLUGIN`: nothing fails, but its server lists tools in every repository and, in a project with its own `aitk brief` hook, the brief runs twice. The files are generated by `go run ./internal/plugin/gen` from `commands/` and `skills/`; `internal/plugin` tests fail when they are stale. When `.claude/settings.json` enables `aitk@innaka-tech`, the `claude-code` adapter writes only the `CLAUDE.md` import and the project's own commands; when the user's settings enable it, `aitk setup` removes the user-level skill, commands, and MCP server, and a project that does not enable it keeps its files (they serve teammates without the plugin) while `aitk adapters sync` notes the doubled skill and any shadowed built-in. "On for you" is Claude Code's resolution (`.claude/settings.local.json`, then `.claude/settings.json`, then the user's; the first that sets it wins, `false` included), so a project that sets `false` gets no note; there, a user whose `aitk setup` removed the user-level commands has no built-in commands, since user settings cannot be per project. `aitk adapters sync` prints these notes (`note:` lines, `data.notes`). A project `.mcp.json` server not yet approved counts as set up: until the user approves it (or `enableAllProjectMcpServers` is on), the session has no aitk MCP tools, though the brief and the CLI work.
 
 ## Machine setup
 

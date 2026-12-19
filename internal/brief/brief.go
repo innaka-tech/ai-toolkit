@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/innaka-tech/ai-toolkit/v2/internal/adapters"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/conv"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/handoff"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/knowledge"
@@ -223,6 +224,14 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 	b.Rules = append(b.Rules[:len(b.Rules)-1], append(extra, b.Rules[len(b.Rules)-1])...)
 	if p.Config.AutoPersona() {
 		b.Personas, b.Standards = pickPersonas(p, t, b.Profile, b.Changed)
+	}
+	// Tools that never run aitk brief only see the rules written into AGENTS.md and their rule
+	// files, so say when those no longer match aitk.toml.
+	env := adapters.Env{Root: p.Root, Style: p.Config.StyleRules()}
+	if cs, problem := adapters.StylePending(env); len(cs) > 0 {
+		b.Rules = append([]string{"AGENTS.md's style rules do not match aitk.toml [assistant]: run `aitk doctor --fix` (it installs no new AI tool files), then review and commit what it changed."}, b.Rules...)
+	} else if problem != "" {
+		b.Rules = append([]string{"AGENTS.md's style block cannot be updated (" + problem + "): ask the user to fix it."}, b.Rules...)
 	}
 	if active != "" && (t == nil || !strings.EqualFold(t.ID, active)) {
 		b.MissingActive = active

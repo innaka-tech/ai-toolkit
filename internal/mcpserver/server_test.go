@@ -222,3 +222,19 @@ func TestSlashCommandsAreMCPPrompts(t *testing.T) {
 		t.Fatalf("prompt arguments not filled in: %v %v", got, err)
 	}
 }
+
+// MCP instructions carry the project's style rules, with the person's override, so tools that
+// load them have the rules before brief is called.
+func TestInstructionsCarryTheStyleRules(t *testing.T) {
+	dir := gitRepo(t)
+	cfg, _ := os.ReadFile(filepath.Join(dir, "aitk.toml"))
+	os.WriteFile(filepath.Join(dir, "aitk.toml"), append(cfg, []byte("\n[assistant]\ntalk = \"caveman\"\ncharacter = \"ultra\"\n")...), 0o644)
+	t.Setenv("AITK_CHARACTER", "lite")
+	got := connect(t, dir, "codex").InitializeResult().Instructions
+	if !strings.Contains(got, "Talk caveman:") || !strings.Contains(got, "Character lite:") || strings.Contains(got, "Character ultra:") {
+		t.Fatalf("instructions must carry aitk.toml's talk and the env character:\n%s", got)
+	}
+	if plain := connect(t, t.TempDir(), "codex").InitializeResult().Instructions; strings.Contains(plain, "Talk caveman:") {
+		t.Fatal("outside a project: no style rules")
+	}
+}

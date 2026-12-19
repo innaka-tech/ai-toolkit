@@ -1,0 +1,17 @@
+{
+  "author": {
+    "name": "innaka-tech"
+  },
+  "description": "Keeps an AI-assisted project's tasks, handoffs, and knowledge in git and refuses \"done\" until a machine verified it. Needs the aitk binary on PATH.",
+  "homepage": "https://github.com/innaka-tech/ai-toolkit",
+  "keywords": [
+    "workflow",
+    "tasks",
+    "quality",
+    "sdlc",
+    "mcp"
+  ],
+  "license": "Apache-2.0",
+  "name": "aitk",
+  "repository": "https://github.com/innaka-tech/ai-toolkit"
+}
