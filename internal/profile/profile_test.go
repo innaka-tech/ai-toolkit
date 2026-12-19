@@ -131,6 +131,25 @@ func TestDiffAndLinksToAitkDirectories(t *testing.T) {
 			link(t, dir, "../src", "docs/ai")
 			write(t, dir, "src/a.go")
 		}, []string{"docs/ai", "src/a.go"}},
+		// The link text stays the same, but its target directory is swapped for a link to code.
+		{"target of an established link swapped for code", func(t *testing.T, dir string) {
+			git(t, dir, "mv", "docs/ai", "aidocs")
+			link(t, dir, "../aidocs", "docs/ai")
+		}, func(t *testing.T, dir string) {
+			git(t, dir, "rm", "-rq", "aidocs")
+			link(t, dir, "src", "aidocs")
+			write(t, dir, "src/a.go")
+		}, []string{"aidocs", "src/a.go"}},
+		// docs -> documentation stays, documentation becomes a link to a code tree with an ai/.
+		{"intermediate directory swapped for code", func(t *testing.T, dir string) {
+			commitFile(t, dir, "lib/ai/model.go")
+			git(t, dir, "mv", "docs", "documentation")
+			link(t, dir, "documentation", "docs")
+		}, func(t *testing.T, dir string) {
+			git(t, dir, "rm", "-rq", "documentation")
+			link(t, dir, "lib", "documentation")
+			write(t, dir, "lib/ai/model.go")
+		}, []string{"documentation", "lib/ai/model.go"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -153,4 +172,69 @@ func TestDiffAndLinksToAitkDirectories(t *testing.T) {
 			}
 		})
 	}
+}
+
+// On the default branch with no remote the merge base is HEAD: a link the task committed
+// itself must still not hide code from the task's changes (DiffSince with the task's base).
+func TestDiffSinceTaskBaseIgnoresALinkTheTaskCommitted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	commitFile(t, dir, "src/a.go")
+	commitFile(t, dir, "docs/ai/tasks/T-old.md")
+	p := &project.Project{Root: dir, Config: project.Config{}}
+	p.Config.Project.DefaultBranch = "main"
+	base := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD"))
+	git(t, dir, "rm", "-rq", "docs/ai")
+	os.MkdirAll(filepath.Join(dir, "docs"), 0o755)
+	if err := os.Symlink("../src", filepath.Join(dir, "docs/ai")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "src/a.go"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "hide src")
+	if got := strings.Join(paths(DiffSince(p, base)), ","); got != "docs/ai,src/a.go" {
+		t.Fatalf("changes since the task base = %s, want docs/ai,src/a.go", got)
+	}
+}
+
+// A link created after a passing check must not make later code edits invisible to the
+// fingerprint (the check would look fresh for code it never ran on).
+func TestFingerprintSeesCodeBehindANewLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	commitFile(t, dir, "src/a.go")
+	commitFile(t, dir, "docs/ai/tasks/T-old.md")
+	git(t, dir, "rm", "-rq", "docs/ai")
+	os.MkdirAll(filepath.Join(dir, "docs"), 0o755)
+	if err := os.Symlink("../src", filepath.Join(dir, "docs/ai")); err != nil {
+		t.Fatal(err)
+	}
+	p := &project.Project{Root: dir, Config: project.Config{}}
+	p.Config.Project.DefaultBranch = "main"
+	before := Fingerprint(p)
+	if err := os.WriteFile(filepath.Join(dir, "src/a.go"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if Fingerprint(&project.Project{Root: dir, Config: p.Config}) == before {
+		t.Fatal("a code edit behind a new docs/ai link left the fingerprint unchanged")
+	}
+}
+
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return string(out)
 }

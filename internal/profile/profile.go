@@ -65,78 +65,125 @@ func adapterFile(rel string) bool {
 
 // ManagedIn is Managed for a path as git reports it: aitk's own directories may sit behind a
 // symlink inside the repository (docs -> documentation), where git names the target's path.
-func ManagedIn(p *project.Project, rel string) bool {
+func ManagedIn(p *project.Project, rel string) bool { return managedAt(p, rel, "") }
+
+func managedAt(p *project.Project, rel, base string) bool {
 	if Managed(rel) {
 		return true
 	}
-	if !linksTrusted(p) {
-		return false
+	for dir, g := range aitkDirs(p, base) {
+		if rest, ok := strings.CutPrefix(rel, g+"/"); ok && Managed(dir+"/"+rest) {
+			return true
+		}
 	}
-	return Managed(p.AitkRel(rel))
+	return false
 }
 
 var (
-	trustMu sync.Mutex
-	trusted = map[*project.Project]bool{}
+	dirsMu    sync.Mutex
+	dirsCache = map[*project.Project]map[string]map[string]string{}
 )
 
-// linksTrusted reports whether every link on the way to aitk's directories (docs, docs/ai,
-// docs/adr) already exists, with the same target, where this change started. Only then are
-// the files behind it aitk's own: a link created or retargeted by the change itself
-// (docs/ai -> ../src) would otherwise hide the code behind it from the risk profile and the
-// check fingerprint. Without any such link there is nothing to map, so it is trusted.
-func linksTrusted(p *project.Project) bool {
-	trustMu.Lock()
-	defer trustMu.Unlock()
-	if ok, done := trusted[p]; done {
-		return ok
+// aitkDirs maps aitk's directories (docs/ai, docs/adr) to the path git tracks them under when
+// that is elsewhere (docs -> documentation, docs/ai -> ../aidocs), as the layout was where the
+// change started, never as the working tree has it now: a link the change creates or
+// retargets (docs/ai -> ../src) would otherwise make the code behind it count as aitk's own
+// files and hide it from the risk profile and the check fingerprint. Every start point must
+// agree: the merge base with the local and with origin's default branch, and base (the
+// commit the task started from) when given.
+func aitkDirs(p *project.Project, base string) map[string]string {
+	dirsMu.Lock()
+	defer dirsMu.Unlock()
+	if m, ok := dirsCache[p][base]; ok {
+		return m
 	}
-	ok := checkLinks(p)
-	trusted[p] = ok
-	return ok
-}
-
-func checkLinks(p *project.Project) bool {
-	base := ""
-	for _, rel := range []string{"docs", project.DocsAI, project.ADRDir} {
-		fi, err := os.Lstat(p.Path(filepath.FromSlash(rel)))
-		if err != nil || fi.IsDir() {
-			continue // missing or a plain directory: nothing redirects it
-		}
-		if base == "" {
-			if base = trustBase(p); base == "" {
-				return false
+	starts := mergeBases(p)
+	if base != "" {
+		starts = append(starts, base)
+	}
+	m := map[string]string{}
+	for _, dir := range []string{project.DocsAI, project.ADRDir} {
+		g := ""
+		for i, c := range starts {
+			r := resolveAt(p, c, dir)
+			if i == 0 {
+				g = r
+			} else if r != g {
+				g = dir // the layout changed between them: map nothing
 			}
 		}
-		target, err := os.Readlink(p.Path(filepath.FromSlash(rel)))
-		if err != nil {
-			return false // a file, junction or other entry aitk cannot compare: not trusted
-		}
-		out, err := gitx.RunRaw(p.Root, "ls-tree", "-z", base, "--", rel)
-		mode, sha, found := strings.Cut(strings.TrimSuffix(string(out), "\x00"), " blob ")
-		if err != nil || !found || mode != "120000" {
-			return false
-		}
-		sha, _, _ = strings.Cut(sha, "\t")
-		was, err := gitx.RunRaw(p.Root, "cat-file", "blob", sha)
-		if err != nil || filepath.ToSlash(string(was)) != filepath.ToSlash(target) {
-			return false
+		if g != "" && g != dir {
+			m[dir] = g
 		}
 	}
-	return true
+	if dirsCache[p] == nil {
+		dirsCache[p] = map[string]map[string]string{}
+	}
+	dirsCache[p][base] = m
+	return m
 }
 
-// trustBase is where the change started, as the shared history sees it: the merge base with
-// origin's default branch when there is one (on the default branch itself, local commits are
-// part of the change), else the merge base Diff uses.
-func trustBase(p *project.Project) string {
-	if mb, err := gitx.Run(p.Root, "merge-base", "origin/"+p.Config.DefaultBranch(), "HEAD"); err == nil && mb != "" {
-		return mb
+// mergeBases lists where the current change starts on the shared history: the merge bases of
+// HEAD with the local and the remote-tracking default branch (each when it exists).
+func mergeBases(p *project.Project) []string {
+	var out []string
+	for _, ref := range []string{p.Config.DefaultBranch(), "origin/" + p.Config.DefaultBranch()} {
+		if mb, err := gitx.Run(p.Root, "merge-base", ref, "HEAD"); err == nil && mb != "" {
+			out = append(out, mb)
+		}
 	}
-	if gitx.Head(p.Root) == "" {
-		return ""
+	if len(out) == 0 {
+		if head := gitx.Head(p.Root); head != "" {
+			out = append(out, head)
+		}
 	}
-	return mergeBase(p)
+	return out
+}
+
+// resolveAt is project.GitRel evaluated in commit's tree instead of the working tree: rel with
+// every symlink on the way followed through the tree's own link entries. A path that leaves
+// the repository or resolves to its root, and a tree that cannot be read, map to rel itself.
+func resolveAt(p *project.Project, commit, rel string) string {
+	parts := strings.Split(rel, "/")
+	cur := ""
+	for hops := 0; len(parts) > 0; {
+		next := path.Join(cur, parts[0])
+		out, err := gitx.RunRaw(p.Root, "ls-tree", "-z", commit, "--", next)
+		if err != nil {
+			return rel
+		}
+		meta, _, _ := strings.Cut(string(out), "\t")
+		f := strings.Fields(meta)
+		if len(f) != 3 { // missing there: the rest is plain directories under cur
+			return path.Join(append([]string{next}, parts[1:]...)...)
+		}
+		if f[0] != "120000" {
+			cur, parts = next, parts[1:]
+			continue
+		}
+		if hops++; hops > 40 {
+			return rel
+		}
+		target, err := gitx.RunRaw(p.Root, "cat-file", "blob", f[2])
+		t := filepath.ToSlash(string(target))
+		if err != nil || path.IsAbs(t) || strings.Contains(t, ":") {
+			return rel
+		}
+		joined := path.Join(path.Dir(next), t)
+		if joined == ".." || strings.HasPrefix(joined, "../") {
+			return rel
+		}
+		// Resolve the target from the root again: it may pass through other links.
+		if joined == "." {
+			parts, cur = parts[1:], ""
+		} else {
+			parts, cur = append(strings.Split(joined, "/"), parts[1:]...), ""
+		}
+	}
+	if cur == "" || cur == "." {
+		return rel
+	}
+	return cur
 }
 
 // Change is a changed file with its line count. From is the old path of a rename.
@@ -188,7 +235,7 @@ func DiffSince(p *project.Project, base string) []Change {
 	}
 	var out []Change
 	for path, c := range byPath {
-		if !ManagedIn(p, path) || c.From != "" && !ManagedIn(p, c.From) {
+		if !managedAt(p, path, base) || c.From != "" && !managedAt(p, c.From, base) {
 			out = append(out, *c)
 		}
 	}
@@ -402,12 +449,17 @@ func treeFingerprint(p *project.Project) string {
 	// itself); aitk's directories by the path git tracks them under, also behind an in-repo
 	// symlink, plus their own name when no parent is a link (a link at docs/ai is a blob there).
 	args = append(args, project.StateFile, project.ConfigFile, project.AgentsFile, "CLAUDE.md", ".gitattributes")
-	for _, d := range []string{project.DocsAI, project.ADRDir, project.LocalStateDir} {
-		g := p.GitRel(d)
-		args = append(args, g)
-		if parent := path.Dir(d); g != d && (parent == "." || p.GitRel(parent) == parent) {
+	// The mapping is the layout where the change started (aitkDirs), not the working tree's.
+	// Their own names too, unless a parent is a link now (git refuses a pathspec through one).
+	args = append(args, project.LocalStateDir)
+	for _, d := range []string{project.DocsAI, project.ADRDir} {
+		parent := path.Dir(d)
+		if fi, err := os.Lstat(p.Path(parent)); parent == "." || err != nil || fi.IsDir() {
 			args = append(args, d)
 		}
+	}
+	for _, g := range aitkDirs(p, "") {
+		args = append(args, g)
 	}
 	if _, err := run(args...); err != nil {
 		return ""
