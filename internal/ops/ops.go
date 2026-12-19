@@ -1105,11 +1105,21 @@ func parentOf(p *project.Project, c string) string {
 
 // windowStart is where the work a close without a task covers begins: the parent of the first
 // commit since the last close, or of the commit that added aitk.toml when there was no close.
-// anchor is the commit aitk's directory layout is read from: the state the last close left (that
-// parent), or the setup commit itself, so a link committed later in the window cannot hide
-// code. Both are "" when there is no such commit.
+// anchor is the commit aitk's directory layout is read from: always the setup commit (or the
+// empty tree without one). The handoffs and commit dates that place the window are the
+// agent's to write, so nothing inside it may decide where aitk's files live. base is "" when
+// there is no such commit.
 func windowStart(p *project.Project) (base, anchor string) {
-	first, setup := "", false
+	setup := ""
+	if added, err := gitx.Run(p.Root, "log", "--diff-filter=A", "--format=%H", "--", project.ConfigFile); err == nil && added != "" {
+		lines := strings.Fields(added)
+		setup = lines[len(lines)-1]
+	}
+	anchor = setup
+	if anchor == "" && gitx.Head(p.Root) != "" {
+		anchor = profile.EmptyTree(p) // maps nothing: aitk's files behind any link count as code
+	}
+	first := ""
 	if hs := handoff.List(p); len(hs) > 0 {
 		// Commits from the second of the last close on count too: when unsure, include.
 		if at, err := time.Parse("2006-01-02T15:04:05Z", hs[0].At); err == nil {
@@ -1120,22 +1130,12 @@ func windowStart(p *project.Project) (base, anchor string) {
 		}
 	}
 	if first == "" {
-		if added, err := gitx.Run(p.Root, "log", "--diff-filter=A", "--format=%H", "--", project.ConfigFile); err == nil && added != "" {
-			lines := strings.Fields(added)
-			first, setup = lines[len(lines)-1], true
-		}
+		first = setup
 	}
 	if first == "" {
-		return "", ""
+		return "", anchor
 	}
-	base = parentOf(p, first)
-	if setup || base == profile.EmptyTree(p) {
-		// The setup commit defines the layout aitk was set up with. Also when a close exists but
-		// no commit appears after it: the handoffs and commit dates that tell are the agent's to
-		// write, so HEAD could hold a link it just added.
-		return base, first
-	}
-	return base, base
+	return parentOf(p, first), anchor
 }
 
 // TaskChanges are the changes that make up t's risk profile: the branch's changes since the

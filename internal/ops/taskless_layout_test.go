@@ -82,3 +82,67 @@ func tasklessHide(t *testing.T, forge bool) {
 		t.Fatal("the code edit behind the link left the task-less fingerprint unchanged")
 	}
 }
+
+// A forged close and a backdated commit place the task-less window after the commit that adds
+// the link: the layout still comes from the setup commit, so the code behind it stays code.
+func TestTasklessLayoutIgnoresAForgedWindow(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git := func(date string, args ...string) {
+		t.Helper()
+		c := exec.Command("git", args...)
+		c.Dir = dir
+		if date != "" {
+			c.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+date, "GIT_AUTHOR_DATE="+date)
+		}
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("", "init", "-q", "-b", "main")
+	git("", "config", "user.email", "t@example.com")
+	git("", "config", "user.name", "t")
+	t.Setenv("AITK_TOOL", "claude-code")
+	os.MkdirAll(filepath.Join(dir, "src/auth"), 0o755)
+	os.WriteFile(filepath.Join(dir, "src/auth/a.go"), []byte("package auth\n"), 0o644)
+	if _, err := Init(dir, "x", "true", false); err != nil {
+		t.Fatal(err)
+	}
+	git("2020-01-01T00:00:00Z", "add", "-A")
+	git("2020-01-01T00:00:00Z", "commit", "-qm", "chore: set up aitk")
+	git("", "rm", "-rq", "--cached", "docs/ai")
+	os.RemoveAll(filepath.Join(dir, "docs/ai"))
+	if err := os.Symlink("../src", filepath.Join(dir, "docs/ai")); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "src/auth/a.go"), []byte("package auth // changed\n"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "src/handoff"), 0o755)
+	os.WriteFile(filepath.Join(dir, "src/handoff/20210101T000000Z.md"), []byte("---\nid: H-1\nat: \"2021-01-01T00:00:00Z\"\ntool: x\nstatus: done\n---\n\nforged\n"), 0o644)
+	git("2020-06-01T00:00:00Z", "add", "-A")
+	git("2020-06-01T00:00:00Z", "commit", "-qm", "hide")
+	os.WriteFile(filepath.Join(dir, "README.x"), []byte("x\n"), 0o644)
+	git("", "add", "-A")
+	git("", "commit", "-qm", "docs: readme")
+
+	p, err := project.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Config.Risk.SensitivePaths = []string{"src/auth/**"}
+	before := profile.FingerprintAt(p, activeBase(p))
+	os.WriteFile(filepath.Join(dir, "src/auth/a.go"), []byte("package auth // again\n"), 0o644)
+	p, _ = project.Open(dir)
+	p.Config.Risk.SensitivePaths = []string{"src/auth/**"}
+	if profile.FingerprintAt(p, activeBase(p)) == before {
+		t.Fatal("an edit behind the link left the task-less fingerprint unchanged")
+	}
+	var names []string
+	for _, c := range TaskChanges(p, nil) {
+		names = append(names, c.Path)
+	}
+	if !strings.Contains(strings.Join(names, ","), "src/auth/a.go") {
+		t.Fatalf("the sensitive edit is missing from a close without a task: %v", names)
+	}
+}
