@@ -174,7 +174,7 @@ v2 is a rewrite of the v1 bash toolkit (still available at tag [`v1.0.0`](https:
 
 - **v2 migration**: validated on 24 real v1 projects. All migrate losslessly, `aitk doctor` reports zero errors, and every brief fits in 4k tokens and renders in about 100 ms.
 - **Autonomous runs**: validated live with Claude Code and Codex, which finished real tasks through `aitk run`, including bug fixes with regression tests.
-- **Reviews**: the autonomous features went through three independent review rounds plus passes by Codex and OpenCode. In v2.11, review until clean went through 27 independent review rounds to zero findings, and the `aitk run` guard through nine security review rounds; every fix has a regression test that fails without it. In v2.12, character and talk rules in every tool went through seven independent review rounds to zero findings.
+- **Reviews**: the autonomous features went through three independent review rounds plus passes by Codex and OpenCode. In v2.11, review until clean went through 27 independent review rounds to zero findings, and the `aitk run` guard through nine security review rounds; every fix has a regression test that fails without it. In v2.12, character and talk rules in every tool went through seven independent review rounds to zero findings. In v2.13, the Claude Code plugin went through 20 independent review rounds to zero findings.
 - **CI**: the full test suite runs with the race detector on Linux, macOS, and Windows.
 - **Dogfooding**: aitk is developed with aitk.
 
