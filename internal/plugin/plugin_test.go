@@ -8,12 +8,15 @@ import (
 	"testing"
 )
 
+// lf undoes a Windows checkout's CRLF (core.autocrlf), which also reaches the embedded sources.
+func lf(b []byte) []byte { return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) }
+
 // The committed plugin must match what the embedded commands and skill produce.
 func TestCommittedPluginIsCurrent(t *testing.T) {
 	root := filepath.Join("..", "..")
 	for rel, want := range Files() {
 		got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
-		if err != nil || !bytes.Equal(got, want) {
+		if err != nil || !bytes.Equal(lf(got), lf(want)) {
 			t.Errorf("%s is stale; run: go run ./internal/plugin/gen", rel)
 		}
 	}
