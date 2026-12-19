@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+
+- A symlink the change itself creates, retargets or redirects (`docs/ai -> ../src`, or the directory an existing link points to swapped for a link to code) no longer makes the code behind it count as aitk's own files. The risk profile, the check fingerprint and the changed-file lists (`aitk impact`, `aitk release`) read where aitk's directories live from the git tree where the change started, not from the working tree: the merge base `Diff` uses, and also the start of the work being closed: a task's recorded start commit (restored by `aitk run` if an agent changes it), while a close without a task maps nothing, since every commit that could anchor it (the setup commit, the state the last close left) can be forged by an agent that commits and writes refs and handoffs. In a repository whose aitk directories sit behind a link, a close without a task therefore counts aitk's files there as code changes and can call a check stale; close with a task there. Both must agree, and with the working tree, whose layout (`docs/ai/tasks` and `docs/adr`, now guarded too) `aitk run` refuses to let an attempt change (a link that exists only in commits, HEAD included, maps nothing), so for the profile, check, review and close, rewriting `main` or `origin/main` no longer helps (`aitk impact` and `aitk release` still read the merge base only). Before, an agent could hide changes to existing code, sensitive paths included, from the risk profile, and edit code after a passing check without making it stale. Until a new link is on the default branch, the files behind it count as code changes, and the link itself is listed in the risk profile; the task and handoff files aitk itself writes there do not when the link points to a new directory outside dot directories and directories tools load instructions from (`agents`, `commands`, `skills`, `hooks`, `prompts`, `rules`), so such a branch can still close.
+
 ## [2.13.2] - 2026-12-19
 
 `aitk run` guards `.git/info/exclude`, and the release workflow publishes exactly the tagged CHANGELOG section.

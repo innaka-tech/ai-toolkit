@@ -20,3 +20,4 @@
 - Tests comparing committed files on Windows must normalise CRLF: go.yml runs windows-latest with autocrlf, ci.yml does not run Windows. <!-- aitk:k date=2026-12-19 task=T-kmmv -->
 - git status, add -A and stash -u all honour $GIT_COMMON_DIR/info/exclude, so it belongs in aitk run's guarded git configuration like info/attributes <!-- aitk:k date=2026-12-19 task=T-13kg -->
 - Workflow shell steps can be unit-tested by parsing the YAML and running the step's run: script with bash against fixtures <!-- aitk:k date=2026-12-19 task=T-khk3 tags=bug -->
+- A layout read from anything an agent can write (refs, HEAD, handoffs, commit dates) can be forged; map aitk's directories only where the protected task start, the merge base and the guarded working tree all agree, and fail closed otherwise. <!-- aitk:k date=2026-12-19 task=T-b5nd -->

@@ -11,9 +11,11 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -64,8 +66,178 @@ func adapterFile(rel string) bool {
 
 // ManagedIn is Managed for a path as git reports it: aitk's own directories may sit behind a
 // symlink inside the repository (docs -> documentation), where git names the target's path.
-func ManagedIn(p *project.Project, rel string) bool {
-	return Managed(rel) || Managed(p.AitkRel(rel))
+func ManagedIn(p *project.Project, rel string) bool { return managedAt(p, rel, "") }
+
+func managedAt(p *project.Project, rel, base string) bool {
+	if Managed(rel) {
+		return true
+	}
+	for dir, g := range aitkDirs(p, base) {
+		if rest, ok := strings.CutPrefix(rel, g+"/"); ok && Managed(dir+"/"+rest) {
+			return true
+		}
+	}
+	// Files aitk itself writes under the layout as the working tree has it now (the task file
+	// aitk check records evidence in), so a branch that moves docs/ai can still close. Only
+	// these names count: no code can hide behind a link this way.
+	if g := newDocsAI(p, base); g != "" {
+		if rest, ok := strings.CutPrefix(rel, g+"/"); ok && bookkeeping.MatchString(rest) {
+			return true
+		}
+	}
+	return false
+}
+
+var instructionDirs = map[string]bool{"agents": true, "commands": true, "skills": true, "hooks": true, "prompts": true, "rules": true}
+
+// newDocsAI is where docs/ai lives in the working tree when a link puts it in a directory that
+// did not exist where the change started (a branch moving docs/ai to a new aidocs/): aitk's
+// own bookkeeping there is not code. A directory that already existed (test fixtures) or sits
+// under a dot directory gets no such exemption, whatever its files are called. "" otherwise.
+func newDocsAI(p *project.Project, base string) string {
+	g := p.GitRel(project.DocsAI)
+	if g == project.DocsAI {
+		return ""
+	}
+	// Never under a dot directory (.claude/commands, .github) or a directory AI tools and
+	// plugins load .md files from as instructions (plugins/x/agents).
+	for _, part := range strings.Split(g, "/") {
+		if strings.HasPrefix(part, ".") || instructionDirs[part] {
+			return ""
+		}
+	}
+	dirsMu.Lock()
+	defer dirsMu.Unlock()
+	key := "new\x00" + base
+	if m, ok := dirsCache[p][key]; ok {
+		return m[project.DocsAI]
+	}
+	// New at every start point: the merge base, and the task's start when there is one.
+	starts := []string{mergeBase(p)}
+	if base != "" {
+		starts = append(starts, base)
+	}
+	for _, c := range starts {
+		if out, err := gitx.RunRaw(p.Root, "ls-tree", c, "--", g); c == "" || err != nil || len(out) > 0 {
+			g = "" // existed there, or the start cannot be read
+		}
+	}
+	if dirsCache[p] == nil {
+		dirsCache[p] = map[string]map[string]string{}
+	}
+	dirsCache[p][key] = map[string]string{project.DocsAI: g}
+	return g
+}
+
+// bookkeeping matches, relative to docs/ai, the files aitk itself writes while a task is
+// checked and closed (its task file, a handoff): nothing a tool reads as instructions has
+// these names in these directories.
+var bookkeeping = regexp.MustCompile(`^(tasks/T-[0-9a-z]{4}[0-9a-z-]*\.md|handoff/[0-9]{8}T[0-9]{6}Z[0-9A-Za-z-]*\.md)$`)
+
+// dirsCache holds the layout per Project and start commit for the life of the process. A
+// start point that moves later (a fetch in a long aitk run) can only leave the mapping
+// smaller than it could be, which counts more files as code, never fewer.
+var (
+	dirsMu    sync.Mutex
+	dirsCache = map[*project.Project]map[string]map[string]string{}
+)
+
+// aitkDirs maps aitk's directories (docs/ai, docs/adr) to the path git tracks them under when
+// that is elsewhere (docs -> documentation, docs/ai -> ../aidocs), as the layout was where the
+// change started, never as the working tree has it now: a link the change creates or
+// retargets (docs/ai -> ../src) would otherwise make the code behind it count as aitk's own
+// files and hide it from the risk profile and the check fingerprint. Every start point must
+// agree: the merge base Diff uses, and base (the commit the task started from) when given.
+func aitkDirs(p *project.Project, base string) map[string]string {
+	// The working tree is where the files live, and aitk run refuses an attempt that changes
+	// its layout; a link that exists only in commits (which the agent can write, HEAD and the
+	// task's start included) maps nothing.
+	wt := map[string]string{}
+	key := base
+	for _, dir := range []string{project.DocsAI, project.ADRDir} {
+		wt[dir] = p.GitRel(dir)
+		key += "\x00" + wt[dir]
+	}
+	dirsMu.Lock()
+	defer dirsMu.Unlock()
+	if m, ok := dirsCache[p][key]; ok {
+		return m
+	}
+	// The default-branch refs are the agent's to write, so they cannot anchor anything; the
+	// task's recorded start commit can. The merge base Diff uses is the start without a task.
+	var starts []string
+	if mb := mergeBase(p); mb != "" {
+		starts = append(starts, mb)
+	}
+	if base != "" {
+		starts = append(starts, base)
+	}
+	m := map[string]string{}
+	for _, dir := range []string{project.DocsAI, project.ADRDir} {
+		g := ""
+		for i, c := range starts {
+			r := resolveAt(p, c, dir)
+			if i == 0 {
+				g = r
+			} else if r != g {
+				g = dir // the layout changed between them: map nothing
+			}
+		}
+		if g != "" && g != dir && g == wt[dir] {
+			m[dir] = g
+		}
+	}
+	if dirsCache[p] == nil {
+		dirsCache[p] = map[string]map[string]string{}
+	}
+	dirsCache[p][key] = m
+	return m
+}
+
+// resolveAt is project.GitRel evaluated in commit's tree instead of the working tree: rel with
+// every symlink on the way followed through the tree's own link entries. A path that leaves
+// the repository or resolves to its root, and a tree that cannot be read, map to rel itself.
+func resolveAt(p *project.Project, commit, rel string) string {
+	parts := strings.Split(rel, "/")
+	cur := ""
+	for hops := 0; len(parts) > 0; {
+		next := path.Join(cur, parts[0])
+		out, err := gitx.RunRaw(p.Root, "ls-tree", "-z", commit, "--", next)
+		if err != nil {
+			return rel
+		}
+		meta, _, _ := strings.Cut(string(out), "\t")
+		f := strings.Fields(meta)
+		if len(f) != 3 { // missing there: the rest is plain directories under cur
+			return path.Join(append([]string{next}, parts[1:]...)...)
+		}
+		if f[0] != "120000" {
+			cur, parts = next, parts[1:]
+			continue
+		}
+		if hops++; hops > 40 {
+			return rel
+		}
+		target, err := gitx.RunRaw(p.Root, "cat-file", "blob", f[2])
+		t := filepath.ToSlash(string(target))
+		if err != nil || path.IsAbs(t) || strings.Contains(t, ":") {
+			return rel
+		}
+		joined := path.Join(path.Dir(next), t)
+		if joined == ".." || strings.HasPrefix(joined, "../") {
+			return rel
+		}
+		// Resolve the target from the root again: it may pass through other links.
+		if joined == "." {
+			parts, cur = parts[1:], ""
+		} else {
+			parts, cur = append(strings.Split(joined, "/"), parts[1:]...), ""
+		}
+	}
+	if cur == "" || cur == "." {
+		return rel
+	}
+	return cur
 }
 
 // Change is a changed file with its line count. From is the old path of a rename.
@@ -83,7 +255,17 @@ func Diff(p *project.Project) []Change { return DiffSince(p, "") }
 // DiffSince is Diff that also includes everything changed since base (the commit a task
 // started from). On the default branch the merge base is HEAD, so without base, work the task
 // already committed would drop out of its risk profile.
-func DiffSince(p *project.Project, base string) []Change {
+func DiffSince(p *project.Project, base string) []Change { return diffSince(p, base, base) }
+
+// DiffSinceCommit is DiffSince for a base that is not a task's start (the work since the last
+// close); anchor is the commit where aitk's directory layout is read, with the merge base.
+func DiffSinceCommit(p *project.Project, base, anchor string) []Change {
+	return diffSince(p, base, anchor)
+}
+
+// diffSince lists the changes since base; start is the task's recorded start commit that
+// anchors the layout (see aitkDirs), kept even when base moves below after a rebase.
+func diffSince(p *project.Project, base, start string) []Change {
 	byPath := map[string]*Change{}
 	mb := mergeBase(p)
 	if mb == "" {
@@ -117,7 +299,7 @@ func DiffSince(p *project.Project, base string) []Change {
 	}
 	var out []Change
 	for path, c := range byPath {
-		if !ManagedIn(p, path) || c.From != "" && !ManagedIn(p, c.From) {
+		if !managedAt(p, path, start) || c.From != "" && !managedAt(p, c.From, start) {
 			out = append(out, *c)
 		}
 	}
@@ -239,14 +421,14 @@ func Compute(p *project.Project, changes []Change) string {
 // Fresh reports whether a fingerprint recorded earlier still describes the code. Both kinds are
 // accepted, so a check recorded where .git could not be written (or the other way round) still
 // matches.
-func Fresh(p *project.Project, recorded string) bool {
+func Fresh(p *project.Project, recorded, base string) bool {
 	if recorded == "" {
 		return false
 	}
-	if fp := treeFingerprint(p); fp != "" && fp == recorded {
+	if fp := treeFingerprint(p, base); fp != "" && fp == recorded {
 		return true
 	}
-	return statusFingerprint(p) == recorded
+	return statusFingerprint(p, base) == recorded
 }
 
 // Fingerprint identifies the content of the code, aitk metadata excluded: the git tree the
@@ -254,14 +436,19 @@ func Fresh(p *project.Project, recorded string) bool {
 // content is committed, so committing after a passing check does not make the check stale.
 // Symlink targets and submodule commits are part of it. When git cannot write objects (a
 // sandbox with a read-only .git), it falls back to HEAD plus the changed files' content.
-func Fingerprint(p *project.Project) string {
-	if fp := treeFingerprint(p); fp != "" {
+func Fingerprint(p *project.Project) string { return FingerprintAt(p, "") }
+
+// FingerprintAt is Fingerprint for a task that started at base (its recorded start commit):
+// where aitk's directories live is read from there too, so a link the task added cannot take
+// code out of the fingerprint. Use the same base when comparing (Fresh).
+func FingerprintAt(p *project.Project, base string) string {
+	if fp := treeFingerprint(p, base); fp != "" {
 		return fp
 	}
-	return statusFingerprint(p)
+	return statusFingerprint(p, base)
 }
 
-func treeFingerprint(p *project.Project) string {
+func treeFingerprint(p *project.Project, base string) string {
 	gitDir, err := gitx.Run(p.Root, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return ""
@@ -331,21 +518,29 @@ func treeFingerprint(p *project.Project) string {
 	// itself); aitk's directories by the path git tracks them under, also behind an in-repo
 	// symlink, plus their own name when no parent is a link (a link at docs/ai is a blob there).
 	args = append(args, project.StateFile, project.ConfigFile, project.AgentsFile, "CLAUDE.md", ".gitattributes")
-	for _, d := range []string{project.DocsAI, project.ADRDir, project.LocalStateDir} {
-		g := p.GitRel(d)
-		args = append(args, g)
-		if parent := path.Dir(d); g != d && (parent == "." || p.GitRel(parent) == parent) {
+	// The mapping is the layout where the change started (aitkDirs), not the working tree's.
+	// Their own names too, unless a parent is a link now (git refuses a pathspec through one).
+	args = append(args, project.LocalStateDir)
+	for _, d := range []string{project.DocsAI, project.ADRDir} {
+		parent := path.Dir(d)
+		if fi, err := os.Lstat(p.Path(parent)); parent == "." || err != nil || fi.IsDir() {
 			args = append(args, d)
 		}
+	}
+	for _, g := range aitkDirs(p, base) {
+		args = append(args, g)
 	}
 	if _, err := run(args...); err != nil {
 		return ""
 	}
-	// The AI tools' files aitk adapters writes are not code either.
+	// The AI tools' files aitk adapters writes are not code either, nor aitk's own bookkeeping
+	// under the working tree's layout (see managedAt).
 	if listed, err := run("ls-files", "-z"); err == nil {
 		var tools []string
+		g := newDocsAI(p, base)
 		for _, rel := range strings.Split(listed, "\x00") {
-			if adapterFile(rel) {
+			rest, under := strings.CutPrefix(rel, g+"/")
+			if adapterFile(rel) || g != "" && under && bookkeeping.MatchString(rest) {
 				tools = append(tools, rel)
 			}
 		}
@@ -392,7 +587,7 @@ func bigUntracked(p *project.Project, limit int64) []bigFile {
 	return big
 }
 
-func statusFingerprint(p *project.Project) string {
+func statusFingerprint(p *project.Project, base string) string {
 	h := sha256.New()
 	h.Write([]byte(gitx.Head(p.Root)))
 	h.Write([]byte{0})
@@ -400,7 +595,7 @@ func statusFingerprint(p *project.Project) string {
 	var paths []string
 	for _, rec := range strings.Split(string(out), "\x00") {
 		if len(rec) > 3 {
-			if rel := rec[3:]; !ManagedIn(p, rel) {
+			if rel := rec[3:]; !managedAt(p, rel, base) {
 				paths = append(paths, rel)
 			}
 		}
