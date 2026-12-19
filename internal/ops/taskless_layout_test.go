@@ -10,6 +10,7 @@ import (
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/profile"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/task"
 )
 
 // A close without a task covers the work since aitk was set up. A docs/ai link committed in that
@@ -144,5 +145,49 @@ func TestTasklessLayoutIgnoresAForgedWindow(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(names, ","), "src/auth/a.go") {
 		t.Fatalf("the sensitive edit is missing from a close without a task: %v", names)
+	}
+}
+
+// The implicit task of a close without a task keeps no recorded start: the empty tree it was
+// checked against would make a reopened task count every file in the repository as changed.
+func TestTasklessCloseRecordsNoBase(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", args...)
+		c.Dir = dir
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("config", "user.email", "t@example.com")
+	git("config", "user.name", "t")
+	t.Setenv("AITK_TOOL", "claude-code")
+	if _, err := Init(dir, "x", "true", false); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "-A")
+	git("commit", "-qm", "chore: set up aitk")
+	os.WriteFile(filepath.Join(dir, "README.md"), []byte("# x\n"), 0o644)
+	git("add", "-A")
+	git("commit", "-qm", "docs: readme")
+	p, err := project.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Check(p, false); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Close(p, CloseInput{Summary: "readme", Knowledge: "none"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk, err := task.Find(p, r.Task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tk.Base != "" {
+		t.Errorf("implicit task recorded base %q", tk.Base)
 	}
 }

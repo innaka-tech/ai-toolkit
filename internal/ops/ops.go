@@ -588,6 +588,7 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 	err := WithLock(p, func() error {
 		s := session.Load(p)
 		var t *task.Task
+		implicit := false
 		if id := s.Active(); id != "" {
 			var err error
 			if t, err = task.Find(p, id); err != nil {
@@ -609,6 +610,7 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 			t = &task.Task{Meta: task.Meta{ID: task.NewID(p), Title: implicitTitle(in.Summary), Status: task.InProgress, Profile: "lite",
 				Created: now, Updated: now, CreatedBy: Tool()}, Body: task.NewBody(in.Summary, nil)}
 			_, t.Base = windowStart(p) // the check it reuses was fingerprinted from there (activeBase)
+			implicit = true
 			if s.LastCheck != nil {
 				c := *s.LastCheck
 				t.Evidence = &task.Evidence{Check: &c}
@@ -664,6 +666,9 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 			t.Paths = mergeUnique(t.Paths, []string{c.Path})
 		}
 		t.Body = setSection(t, "Evidence", evidenceText(t))
+		if implicit {
+			t.Base = "" // the empty tree it was checked against is no start: reopened, it would count every file
+		}
 		if err := task.Save(p, t); err != nil {
 			return err
 		}

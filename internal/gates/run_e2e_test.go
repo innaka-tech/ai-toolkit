@@ -1864,3 +1864,26 @@ func TestRunRestoresInfoExcludeSoHiddenWorkIsStashed(t *testing.T) {
 		t.Fatalf("the stash must hold the hidden files:\n%s", files)
 	}
 }
+
+// docs/adr is part of aitk's layout too: an attempt that turns it into a link, to code inside
+// the repository or anywhere else, or adds a docs/ai/tasks parent that is a link, is refused,
+// so a later task cannot start from a commit that maps code onto aitk's directories.
+func TestRunGuardsTheADRLayout(t *testing.T) {
+	head := func(dir string) string { return strings.TrimSpace(must(t, dir, "git", "rev-parse", "HEAD")) }
+	for _, c := range []struct{ name, pre, agent string }{
+		{"existing docs/adr", "", "rm -rf docs/adr && ln -s ../src docs/adr"},
+		{"new docs/adr", "git rm -rqf docs/adr && rm -rf docs/adr && git commit -qm 'chore: drop adr'", "ln -s ../src docs/adr"},
+	} {
+		dir := newRunProject(t, "")
+		must(t, dir, "sh", "-c", "mkdir -p src && echo x > src/a.go && git add src && git commit -qm 'feat: src'")
+		if c.pre != "" {
+			must(t, dir, "sh", "-c", c.pre)
+		}
+		twoTasks(t, dir)
+		before := head(dir)
+		r := aitkRun(t, dir, "--cmd", c.agent+"\necho x > feature.txt\n", "--commit", "--max-attempts", "1", "--max-tasks", "1")
+		if head(dir) != before || !strings.Contains(r.Data.Stopped, "could not restore") || len(r.Data.Tasks) == 0 || !strings.Contains(r.Data.Tasks[0].Note, "docs/adr") {
+			t.Fatalf("%s: a docs/adr link must stop the run: %+v", c.name, r)
+		}
+	}
+}

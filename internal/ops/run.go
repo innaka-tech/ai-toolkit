@@ -513,7 +513,7 @@ func guardOf(p *project.Project, t *task.Task, agent string) *attemptGuard {
 		}
 	}
 	g.layout = map[string]string{}
-	for d := filepath.FromSlash(project.TasksDir); d != "." && d != string(filepath.Separator); d = filepath.Dir(d) {
+	for _, d := range layoutDirs() {
 		if got, err := filepath.EvalSymlinks(filepath.Join(p.Root, d)); err == nil {
 			g.layout[d] = got
 		}
@@ -708,14 +708,31 @@ func (g *attemptGuard) restoreLocked(p *project.Project) []string {
 	return changed
 }
 
+// layoutDirs are the parts of aitk's layout the guard holds: every component of docs/ai/tasks
+// and of docs/adr. Where they resolve decides which files are aitk's own (profile.aitkDirs).
+func layoutDirs() []string {
+	var ds []string
+	seen := map[string]bool{}
+	for _, rel := range []string{project.TasksDir, project.ADRDir} {
+		for d := filepath.FromSlash(rel); d != "." && d != string(filepath.Separator); d = filepath.Dir(d) {
+			if !seen[d] {
+				seen[d] = true
+				ds = append(ds, d)
+			}
+		}
+	}
+	return ds
+}
+
 // moved names the first part of the layout that no longer resolves inside the repository: any
-// existing component of docs/ai/tasks that is (or sits under) a symlink or junction, and a .git
-// directory that was replaced. Empty means the layout is intact.
+// existing component of docs/ai/tasks or docs/adr that now resolves elsewhere, a component the
+// attempt created as a symlink or junction, and a .git directory that was replaced. Empty means
+// the layout is intact.
 func (g *attemptGuard) moved(p *project.Project) string {
 	if g.realRoot == "" {
 		return p.Root + " (could not resolve the repository root)"
 	}
-	for d := filepath.FromSlash(project.TasksDir); d != "." && d != string(filepath.Separator); d = filepath.Dir(d) {
+	for _, d := range layoutDirs() {
 		got, err := filepath.EvalSymlinks(filepath.Join(p.Root, d))
 		if err != nil {
 			if _, lerr := os.Lstat(filepath.Join(p.Root, d)); lerr != nil {
@@ -725,6 +742,12 @@ func (g *attemptGuard) moved(p *project.Project) string {
 		}
 		if was, ok := g.layout[d]; ok && got != was {
 			return filepath.ToSlash(d) + " (now resolves elsewhere: a link)"
+		}
+		if _, ok := g.layout[d]; !ok {
+			parent, perr := filepath.EvalSymlinks(filepath.Dir(filepath.Join(p.Root, d)))
+			if perr != nil || got != filepath.Join(parent, filepath.Base(d)) {
+				return filepath.ToSlash(d) + " (created as a link)"
+			}
 		}
 		if r, err := filepath.Rel(g.realRoot, got); err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
 			return filepath.ToSlash(d) + " (a link out of the repository)"
