@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- `aitk run --commit` no longer leaves `docs/ai/current-task.md` modified after it hands a task over or commits a task's work: the run regenerates the generated indexes (`current-task.md`, `decisions.md`, …) before each commit, and again after setting unfinished work aside, so the hand-over commit does not index an ADR that went into the stash, and the tree is clean. If the indexes cannot be written before the commit, nothing is committed and the run stops; if they cannot be refreshed after the work is set aside, the run stops with the hand-over commit made (check `git status`).
+
 ## [2.13.0] - 2026-12-19
 
 aitk as a Claude Code plugin. Install it with `claude plugin marketplace add innaka-tech/ai-toolkit` and `claude plugin install aitk@innaka-tech`, then run `aitk setup` once so the user-level copies the plugin replaces are removed. The `aitk` binary is still needed on PATH.
@@ -28,10 +32,6 @@ Character and talk rules now reach every AI tool and model, and strict review ca
 ### Changed
 - `aitk doctor` reports adapter files it cannot update (read-only, broken markers), and a file that needs no change no longer has to be writable for `aitk adapters sync` or `aitk doctor`.
 - CI runs on pushes to `main` and on demand, not on every branch.
-
-### Fixed
-
-- `aitk run --commit` no longer leaves `docs/ai/current-task.md` modified after it hands a task over or commits a task's work: the run regenerates the generated indexes (`current-task.md`, `decisions.md`, …) before each commit, and again after setting unfinished work aside, so the hand-over commit does not index an ADR that went into the stash, and the tree is clean. If the indexes cannot be written before the commit, nothing is committed and the run stops; if they cannot be refreshed after the work is set aside, the run stops with the hand-over commit made (check `git status`).
 
 ## [2.11.1] - 2026-11-29
 
