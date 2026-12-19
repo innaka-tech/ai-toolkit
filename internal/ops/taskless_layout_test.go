@@ -19,6 +19,12 @@ func TestTasklessWindowIgnoresALinkCommittedInIt(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
 	}
+	for _, forge := range []bool{false, true} {
+		t.Run(map[bool]string{false: "plain", true: "forged future handoff"}[forge], func(t *testing.T) { tasklessHide(t, forge) })
+	}
+}
+
+func tasklessHide(t *testing.T, forge bool) {
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
@@ -52,6 +58,11 @@ func TestTasklessWindowIgnoresALinkCommittedInIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(dir, "src/auth/a.go"), []byte("package auth // changed\n"), 0o644)
+	// A forged close from the future, read through the new link: no commit seems to follow it.
+	os.MkdirAll(filepath.Join(dir, "src/handoff"), 0o755)
+	if forge {
+		os.WriteFile(filepath.Join(dir, "src/handoff/20991231T000000Z.md"), []byte("---\nid: H-1\nat: \"2099-12-31T00:00:00Z\"\ntool: x\nstatus: done\n---\n\nforged\n"), 0o644)
+	}
 	git("add", "-A")
 	git("commit", "-qm", "hide")
 
@@ -69,50 +80,5 @@ func TestTasklessWindowIgnoresALinkCommittedInIt(t *testing.T) {
 	}
 	if profile.FingerprintAt(p, activeBase(p)) == before {
 		t.Fatal("the code edit behind the link left the task-less fingerprint unchanged")
-	}
-}
-
-// After a close, with nothing committed since, a close without a task reads the layout from
-// HEAD; once the next commit lands, from that commit's parent: the same commit, so a check
-// before the commit and the close after it compare like with like.
-func TestTasklessAnchorIsStableAcrossTheNextCommit(t *testing.T) {
-	dir := t.TempDir()
-	git := func(date string, args ...string) {
-		t.Helper()
-		c := exec.Command("git", args...)
-		c.Dir = dir
-		c.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+date, "GIT_AUTHOR_DATE="+date)
-		if out, err := c.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	git("2026-01-01T00:00:00Z", "init", "-q", "-b", "main")
-	git("2026-01-01T00:00:00Z", "config", "user.email", "t@example.com")
-	git("2026-01-01T00:00:00Z", "config", "user.name", "t")
-	t.Setenv("AITK_TOOL", "claude-code")
-	if _, err := Init(dir, "x", "true", false); err != nil {
-		t.Fatal(err)
-	}
-	git("2026-01-01T00:00:00Z", "add", "-A")
-	git("2026-01-01T00:00:00Z", "commit", "-qm", "chore: set up aitk")
-	os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n"), 0o644)
-	git("2026-02-01T00:00:00Z", "add", "-A")
-	git("2026-02-01T00:00:00Z", "commit", "-qm", "feat: a")
-	h := "---\nid: H-1\ntask: \"\"\nat: \"2026-03-01T00:00:00Z\"\ntool: claude-code\nstatus: done\n---\n\nclosed\n"
-	if err := os.WriteFile(filepath.Join(dir, "docs/ai/handoff/20260301T000000Z.md"), []byte(h), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	p, err := project.Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	head := strings.TrimSpace(func() string { out, _ := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output(); return string(out) }())
-	if _, anchor := windowStart(p); anchor != head {
-		t.Fatalf("closed, nothing committed since: anchor = %s, want HEAD %s", anchor, head)
-	}
-	git("2026-04-01T00:00:00Z", "add", "-A")
-	git("2026-04-01T00:00:00Z", "commit", "-qm", "chore: handoff")
-	if _, anchor := windowStart(p); anchor != head {
-		t.Fatalf("after the next commit: anchor = %s, want the old HEAD %s", anchor, head)
 	}
 }

@@ -1109,9 +1109,8 @@ func parentOf(p *project.Project, c string) string {
 // parent), or the setup commit itself, so a link committed later in the window cannot hide
 // code. Both are "" when there is no such commit.
 func windowStart(p *project.Project) (base, anchor string) {
-	first, setup, closed := "", false, false
+	first, setup := "", false
 	if hs := handoff.List(p); len(hs) > 0 {
-		closed = true
 		// Commits from the second of the last close on count too: when unsure, include.
 		if at, err := time.Parse("2006-01-02T15:04:05Z", hs[0].At); err == nil {
 			since := at.Add(-time.Second).UTC().Format("2006-01-02T15:04:05Z")
@@ -1130,13 +1129,11 @@ func windowStart(p *project.Project) (base, anchor string) {
 		return "", ""
 	}
 	base = parentOf(p, first)
-	switch {
-	case setup && closed:
-		// Closed before, nothing committed since: the layout is the one HEAD has (the state the
-		// last close left), which stays the anchor once the next commit makes HEAD its parent.
-		return base, gitx.Head(p.Root)
-	case setup || base == profile.EmptyTree(p):
-		return base, first // the setup commit defines the layout aitk was set up with
+	if setup || base == profile.EmptyTree(p) {
+		// The setup commit defines the layout aitk was set up with. Also when a close exists but
+		// no commit appears after it: the handoffs and commit dates that tell are the agent's to
+		// write, so HEAD could hold a link it just added.
+		return base, first
 	}
 	return base, base
 }
