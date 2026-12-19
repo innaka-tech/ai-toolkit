@@ -94,6 +94,10 @@ func TestRunFinishesTasksThroughTheDefinitionOfDone(t *testing.T) {
 	if !strings.Contains(log, "feat: first feature") || !strings.Contains(log, "AI-Task: T-") {
 		t.Fatalf("one Conventional Commit per finished task expected:\n%s", log)
 	}
+	// Review (#37): finished tasks are committed with their regenerated indexes too.
+	if st := strings.TrimSpace(must(t, dir, "git", "status", "--porcelain")); st != "" {
+		t.Fatalf("the run must leave a clean tree:\n%s", st)
+	}
 }
 
 func TestRunHandsOverUnfinishedTasksAndStops(t *testing.T) {
