@@ -5,11 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-19
+
+aitk as a Claude Code plugin. Install it with `claude plugin marketplace add innaka-tech/ai-toolkit` and `claude plugin install aitk@innaka-tech`, then run `aitk setup` once so the user-level copies the plugin replaces are removed. The `aitk` binary is still needed on PATH.
+
 ### Added
-- Claude Code plugin: this repository is a plugin marketplace (`claude plugin marketplace add innaka-tech/ai-toolkit`, then `claude plugin install aitk@innaka-tech`). The plugin in `plugins/aitk` brings the aitk skill, every built-in command as `/aitk:<name>`, a `SessionStart` hook running `aitk brief`, and the MCP server; it is generated from the embedded commands and skill (`go run ./internal/plugin/gen`), and a test fails when it is stale. The hook and server stay silent outside aitk projects and yield to the project's own `aitk brief` hook and to an aitk server the project or user already registered. With the plugin enabled in a project's `.claude/settings.json`, `aitk adapters sync` writes only `CLAUDE.md` and the team's own commands for Claude Code and removes the old aitk skill; enabled in the user's settings, `aitk setup` removes the user-level skill, commands, and MCP server. The `aitk` binary is still needed on PATH.
+- Claude Code plugin: this repository is a plugin marketplace (`claude plugin marketplace add innaka-tech/ai-toolkit`, then `claude plugin install aitk@innaka-tech`). The plugin in `plugins/aitk` brings the aitk skill, every built-in command as `/aitk:<name>`, a `SessionStart` hook running `aitk brief`, and the MCP server; it is generated from the embedded commands and skill (`go run ./internal/plugin/gen`), and a test fails when it is stale. The hook and server stay silent outside aitk projects (and in v1 repositories) and yield to the project's own `aitk brief` hook and to an aitk server the project or user already registered, unless it was declined or switched off in `/mcp`. With the plugin enabled in a project's `.claude/settings.json`, `aitk adapters sync` writes only `CLAUDE.md` and the team's own commands for Claude Code and removes the old aitk skill; enabled in the user's settings, `aitk setup` removes the user-level skill, commands, and MCP server. The `aitk` binary is still needed on PATH.
 
 ### Fixed
 - `aitk adapters sync` now prints its notes (`note:` lines, `data.notes` in `--json`): a command file of yours left alone, an invalid project command, a team command named like a built-in when the plugin is on, and the plugin enabled for you but not for the project. They were computed but never shown.
+- Removing an aitk Agent Skill (`aitk setup --remove`, or the plugin replacing it) also removes its emptied `skills/aitk/` folder, but keeps a folder that is a symlink (dotfiles).
 
 ## [2.12.0] - 2026-12-18
 
