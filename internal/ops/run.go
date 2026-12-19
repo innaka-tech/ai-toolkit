@@ -19,6 +19,7 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/audit"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/brief"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/checkrun"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/compat"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/fsx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/gitx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/handoff"
@@ -1082,6 +1083,11 @@ func (r *runner) commitWork(rt *RunTask) error {
 	if st := sequencerState(p); st != "" {
 		return fmt.Errorf("git has an operation in progress (%s): finish or abort it (git status); nothing committed", st)
 	}
+	// The run changed task state itself (start, hand-over, reopen) through ops, which leaves the
+	// generated indexes to the CLI: regenerate them now so the commit holds them, not the next command.
+	if err := compat.Write(p); err != nil {
+		return fmt.Errorf("could not regenerate the task index: %w; nothing committed", err)
+	}
 	if len(worktreeChanges(p)) == 0 {
 		return nil
 	}
@@ -1109,19 +1115,27 @@ func (r *runner) commitWork(rt *RunTask) error {
 		// Commit aitk's handover record alone, then set everything else aside. Unstaging first
 		// means a rename or a staged change by the agent cannot ride along in the commit; stashing
 		// without pathspecs keeps renames and odd file names intact.
-		if _, err := literalGit(p, "read-tree", "HEAD"); err != nil { // also drops index flags
-			return err
-		}
-		if _, err := literalGit(p, "add", "-A", "--", p.GitRel(project.DocsAI), "ai-state.json"); err != nil {
-			return err
-		}
-		if err := r.guard.verifyStaged(p); err != nil {
-			return err
-		}
-		if out, _ := literalGit(p, "diff", "--cached", "--name-only"); strings.TrimSpace(out) != "" {
-			if err := r.commit(rt, "chore(aitk): hand over "+t.ID); err != nil {
+		subject := "chore(aitk): hand over " + t.ID
+		record := func(amend bool) error {
+			if _, err := literalGit(p, "read-tree", "HEAD"); err != nil { // also drops index flags
 				return err
 			}
+			if _, err := literalGit(p, "add", "-A", "--", p.GitRel(project.DocsAI), "ai-state.json"); err != nil {
+				return err
+			}
+			if err := r.guard.verifyStaged(p); err != nil {
+				return err
+			}
+			if out, _ := literalGit(p, "diff", "--cached", "--name-only"); strings.TrimSpace(out) == "" {
+				return nil
+			}
+			if amend {
+				return r.commit(rt, subject, "--amend")
+			}
+			return r.commit(rt, subject)
+		}
+		if err := record(false); err != nil {
+			return err
 		}
 		if len(worktreeChanges(p)) > 0 {
 			msg := "aitk run: unfinished work on " + t.ID
@@ -1130,6 +1144,16 @@ func (r *runner) commitWork(rt *RunTask) error {
 				return fmt.Errorf("could not set the unfinished work aside: %w", err)
 			}
 			rt.Stash = msg
+			// The indexes were generated with the work now in the stash (an ADR the agent wrote is
+			// listed in decisions.md): regenerate them and fold the change into the hand-over commit.
+			if err := compat.Write(p); err != nil {
+				return fmt.Errorf("could not regenerate the task index: %w", err)
+			}
+			if len(worktreeChanges(p)) > 0 {
+				if err := record(rt.Commit != ""); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if left := worktreeChanges(p); len(left) > 0 {
@@ -1238,14 +1262,15 @@ func sequencerState(p *project.Project) string {
 	return ""
 }
 
-func (r *runner) commit(rt *RunTask, subject string) error {
+func (r *runner) commit(rt *RunTask, subject string, extra ...string) error {
 	// The repository's hooks are files the agent could have written: commit without them.
 	noHooks, err := os.MkdirTemp("", "aitk-nohooks-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(noHooks)
-	if out, err := literalGit(r.p, "-c", "core.hooksPath="+noHooks, "commit", "--no-verify", "-q", "-m", subject, "-m", "AI-Task: "+rt.ID+"\nAI-Tool: "+r.agentName); err != nil {
+	args := []string{"-c", "core.hooksPath=" + noHooks, "commit", "--no-verify", "-q", "-m", subject, "-m", "AI-Task: " + rt.ID + "\nAI-Tool: " + r.agentName}
+	if out, err := literalGit(r.p, append(args, extra...)...); err != nil {
 		return fmt.Errorf("%s", strings.TrimSpace(checkSummary(out)))
 	}
 	out, err := gitx.RunRaw(r.p.Root, "rev-parse", "--short", "HEAD")

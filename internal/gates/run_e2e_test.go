@@ -96,6 +96,23 @@ func TestRunFinishesTasksThroughTheDefinitionOfDone(t *testing.T) {
 	}
 }
 
+// Review (#37): a finished task is committed with the regenerated indexes too, even when the
+// index changed after the agent's last aitk command (here the agent edits it by hand).
+func TestRunCommitOfAFinishedTaskIncludesTheRegeneratedIndex(t *testing.T) {
+	dir := runProject(t)
+	agent := goodAgent + "echo '- T-zzzz [in_progress] Forged' >> docs/ai/current-task.md\n"
+	r := aitkRun(t, dir, "--cmd", agent, "--commit", "--max-tasks", "1")
+	if len(r.Data.Tasks) != 1 || r.Data.Tasks[0].Status != "done" || r.Data.Tasks[0].Commit == "" {
+		t.Fatalf("the task must finish and be committed: %+v", r)
+	}
+	if idx := must(t, dir, "git", "show", "HEAD:docs/ai/current-task.md"); strings.Contains(idx, "Forged") {
+		t.Fatalf("the commit must hold the regenerated index:\n%s", idx)
+	}
+	if st := strings.TrimSpace(must(t, dir, "git", "status", "--porcelain")); st != "" {
+		t.Fatalf("the run must leave a clean tree:\n%s", st)
+	}
+}
+
 func TestRunHandsOverUnfinishedTasksAndStops(t *testing.T) {
 	dir := runProject(t)
 	lazy := `echo "$AITK_RUN_TASK" >> worked.txt; cat > /dev/null; exit 0`
@@ -1760,5 +1777,63 @@ echo 'documentation/ai/notes.md working-tree-encoding=UTF-7' > .gitattributes
 	r := aitkRun(t, dir, "--cmd", agent, "--commit", "--max-attempts", "1", "--max-tasks", "1")
 	if len(r.Data.Tasks) != 1 || r.Data.Tasks[0].Commit != "" || !strings.Contains(r.Data.Tasks[0].Note, "differently") {
 		t.Fatalf("a state file behind the docs symlink must be checked too: %+v", r)
+	}
+}
+
+// aitk run's own state changes (the hand-over of a task the agent never closed) regenerate the
+// compat index before the run commits, so --commit leaves a clean tree and the commit holds the
+// current index, in every repository layout.
+func TestRunCommitIncludesTheRegeneratedIndex(t *testing.T) {
+	layouts := []struct {
+		name, index string
+		setup       func(t *testing.T, dir string) string
+	}{
+		{"plain", "docs/ai/current-task.md", func(t *testing.T, dir string) string { return dir }},
+		{"docs symlinked inside the repository", "documentation/ai/current-task.md", func(t *testing.T, dir string) string {
+			must(t, dir, "sh", "-c", "mv docs documentation && ln -s documentation docs && git add -A && git commit -qm 'chore: move docs'")
+			return dir
+		}},
+		{"linked worktree", "docs/ai/current-task.md", func(t *testing.T, dir string) string {
+			wt := filepath.Join(t.TempDir(), "wt")
+			must(t, dir, "git", "worktree", "add", "-q", "-b", "wt", wt)
+			return wt
+		}},
+	}
+	// The agent also writes an ADR, which is stashed with its other unfinished work: the committed
+	// decisions index must not list it. An agent that changes nothing leaves nothing to stash.
+	adr := "echo y > y.txt; mkdir -p docs/adr; printf '# ADR-0001: Use foo\\n\\nStatus: proposed\\n' > docs/adr/0001-use-foo.md"
+	for _, l := range layouts {
+		for _, a := range []struct{ name, cmd string }{{"adr and other work", adr}, {"no changes", "true"}} {
+			agent := a.cmd
+			t.Run(l.name+"/"+a.name, func(t *testing.T) {
+				dir := l.setup(t, runProject(t))
+				before := strings.TrimSpace(must(t, dir, "git", "rev-parse", "HEAD"))
+				r := aitkRun(t, dir, "--cmd", agent, "--commit", "--max-tasks", "1", "--max-attempts", "1")
+				if len(r.Data.Tasks) != 1 || r.Data.Tasks[0].Status != "blocked" || r.Data.Tasks[0].Commit == "" {
+					t.Fatalf("the task must be handed over and committed: %+v", r)
+				}
+				// One hand-over commit: the regenerated index is folded into it, not added after it.
+				if n := strings.TrimSpace(must(t, dir, "git", "rev-list", "--count", before+"..HEAD")); n != "1" {
+					t.Fatalf("one hand-over commit expected, got %s", n)
+				}
+				if head := strings.TrimSpace(must(t, dir, "git", "rev-parse", "--short", "HEAD")); head != r.Data.Tasks[0].Commit {
+					t.Fatalf("the reported commit %s is not HEAD %s", r.Data.Tasks[0].Commit, head)
+				}
+				if st := strings.TrimSpace(must(t, dir, "git", "status", "--porcelain")); st != "" {
+					t.Fatalf("the run must leave a clean tree:\n%s", st)
+				}
+				if idx := must(t, dir, "git", "show", "HEAD:"+l.index); !strings.Contains(idx, r.Data.Tasks[0].ID+" [blocked]") {
+					t.Fatalf("the hand-over commit must hold the regenerated current-task.md:\n%s", idx)
+				}
+				if dec, _ := sh(t, dir, "git", "show", "HEAD:"+strings.Replace(l.index, "current-task.md", "decisions.md", 1)); strings.Contains(dec, "0001") {
+					t.Fatalf("the hand-over commit must not index the stashed ADR:\n%s", dec)
+				}
+				if agent == adr {
+					if stash := must(t, dir, "git", "stash", "show", "--include-untracked", "--name-only"); !strings.Contains(stash, "0001-use-foo.md") {
+						t.Fatalf("the ADR must be stashed with the unfinished work:\n%s", stash)
+					}
+				}
+			})
+		}
 	}
 }
