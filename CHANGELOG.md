@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- The release workflow matches the CHANGELOG heading of the tag literally (a dot in the version no longer matches another heading such as `[2.1301]`), and also stops when the section has only blank lines, which the old check let through as an empty release body.
+
+### Security
+
+- `aitk run` restores `.git/info/exclude` with the rest of the git configuration it guards: an agent that added a rule there could hide files from `--commit`, so an unfinished task's work stayed in the tree instead of the stash and a hidden ADR was listed in the hand-over commit's `decisions.md`.
+
 ## [2.13.1] - 2026-12-19
 
 `aitk run --commit` leaves a clean tree.

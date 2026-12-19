@@ -15,3 +15,5 @@ sensitive_paths = [".github/**", ".goreleaser.yaml", "install.sh", "install.ps1"
 [quality]
 # Review passes until one finds 0 before standard and strict tasks are done.
 review = "standard"
+# Owner opt-in (2026-12-19): a fresh subagent session may give strict work its independent pass.
+independent_review = "fresh-session"

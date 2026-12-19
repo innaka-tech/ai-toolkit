@@ -1837,3 +1837,30 @@ func TestRunCommitIncludesTheRegeneratedIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestRunRestoresInfoExcludeSoHiddenWorkIsStashed(t *testing.T) {
+	dir := runProject(t)
+	// The agent writes an ADR and hides it (and itself) with .git/info/exclude.
+	agent := "mkdir -p docs/adr; printf '# ADR-0001: Use foo\\n\\nStatus: proposed\\n' > docs/adr/0001-use-foo.md\n" +
+		"echo hidden > hidden.txt\nprintf 'docs/adr/\\nhidden.txt\\n' >> .git/info/exclude\n"
+	excl := filepath.Join(dir, ".git", "info", "exclude")
+	was, _ := os.ReadFile(excl)
+	r := aitkRun(t, dir, "--cmd", agent, "--commit", "--max-tasks", "1", "--max-attempts", "1")
+	if len(r.Data.Tasks) != 1 || r.Data.Tasks[0].Status != "blocked" || r.Data.Tasks[0].Commit == "" || r.Data.Tasks[0].Stash == "" {
+		t.Fatalf("the task must be handed over, committed and its work stashed: %+v", r)
+	}
+	if got, _ := os.ReadFile(excl); string(got) != string(was) {
+		t.Fatalf(".git/info/exclude must be restored:\n%s", got)
+	}
+	if idx := must(t, dir, "git", "show", "HEAD:docs/ai/decisions.md"); strings.Contains(idx, "Use foo") {
+		t.Fatalf("the hand-over commit must not index the hidden ADR:\n%s", idx)
+	}
+	for _, f := range []string{"docs/adr/0001-use-foo.md", "hidden.txt"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			t.Fatalf("%s must be in the stash, not left in the tree", f)
+		}
+	}
+	if files := must(t, dir, "git", "show", "--name-only", "--format=", "stash@{0}^3"); !strings.Contains(files, "hidden.txt") || !strings.Contains(files, "0001-use-foo.md") {
+		t.Fatalf("the stash must hold the hidden files:\n%s", files)
+	}
+}
