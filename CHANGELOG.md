@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.13.2] - 2026-12-19
+
+`aitk run` guards `.git/info/exclude`, and the release workflow publishes exactly the tagged CHANGELOG section.
+
 ### Fixed
 
 - The release workflow matches the CHANGELOG heading of the tag literally (a dot in the version no longer matches another heading such as `[2.1301]`), and also stops when the section has only blank lines, which the old check let through as an empty release body.
