@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+
+- A symlink to aitk's directories that the change itself creates or retargets (`docs/ai -> ../src`) no longer makes the code behind it count as aitk's own files: the risk profile, the check fingerprint, `aitk impact` and `aitk release` now map paths through such a link only when the same link already exists where the change started (the merge base with `origin/<default branch>`, or with the local default branch without a remote). Before, an agent could hide changes to existing code, sensitive paths included, from the risk profile this way. Until a new link reaches the default branch, it and the files behind it count as code changes.
+
 ## [2.13.2] - 2026-12-19
 
 `aitk run` guards `.git/info/exclude`, and the release workflow publishes exactly the tagged CHANGELOG section.

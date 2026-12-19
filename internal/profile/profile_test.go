@@ -4,7 +4,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
@@ -67,5 +69,88 @@ func TestDiffUsesTheFresherDefaultBranchRef(t *testing.T) {
 	commitFile(t, clone, "feature2.go")
 	if got := paths(Diff(p)); len(got) != 1 || got[0] != "feature2.go" {
 		t.Fatalf("local main ahead: want only feature2.go, got %v", got)
+	}
+}
+
+// aitk's directories behind a symlink. A link already on the default branch is aitk's layout:
+// the link itself (git tracks it as a file) and the files behind it are not code changes. A
+// link the change creates or retargets is not trusted, or docs/ai -> ../src would hide src/.
+func TestDiffAndLinksToAitkDirectories(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	link := func(t *testing.T, dir, target, at string) {
+		t.Helper()
+		if err := os.Symlink(target, filepath.Join(dir, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(t *testing.T, dir, name string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name+" changed\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		name   string
+		onMain func(t *testing.T, dir string) // layout committed on main
+		change func(t *testing.T, dir string) // the feature branch's change
+		want   []string
+	}{
+		{"docs/ai link on main", func(t *testing.T, dir string) {
+			git(t, dir, "mv", "docs/ai", "aidocs")
+			link(t, dir, "../aidocs", "docs/ai")
+		}, func(t *testing.T, dir string) { write(t, dir, "aidocs/tasks/T-new.md") }, nil},
+		{"docs links to the root on main", func(t *testing.T, dir string) {
+			git(t, dir, "mv", "docs/ai", "ai")
+			if err := os.Remove(filepath.Join(dir, "docs")); err != nil {
+				t.Fatal(err)
+			}
+			link(t, dir, ".", "docs")
+		}, func(t *testing.T, dir string) { write(t, dir, "ai/tasks/T-new.md") }, nil},
+		{"docs/ai link created by the change", func(t *testing.T, dir string) {}, func(t *testing.T, dir string) {
+			git(t, dir, "mv", "docs/ai", "aidocs")
+			link(t, dir, "../aidocs", "docs/ai")
+		}, []string{"aidocs/tasks/T-old.md", "docs/ai"}},
+		{"docs/ai pointed at code by the change", func(t *testing.T, dir string) {}, func(t *testing.T, dir string) {
+			git(t, dir, "rm", "-rq", "docs/ai")
+			if err := os.MkdirAll(filepath.Join(dir, "docs"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link(t, dir, "../src", "docs/ai")
+			write(t, dir, "src/a.go")
+		}, []string{"docs/ai", "src/a.go"}},
+		{"established link retargeted at code", func(t *testing.T, dir string) {
+			git(t, dir, "mv", "docs/ai", "aidocs")
+			link(t, dir, "../aidocs", "docs/ai")
+		}, func(t *testing.T, dir string) {
+			os.Remove(filepath.Join(dir, "docs/ai"))
+			link(t, dir, "../src", "docs/ai")
+			write(t, dir, "src/a.go")
+		}, []string{"docs/ai", "src/a.go"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			git(t, dir, "init", "-q", "-b", "main")
+			commitFile(t, dir, "main.go")
+			commitFile(t, dir, "src/a.go")
+			commitFile(t, dir, "docs/ai/tasks/T-old.md")
+			c.onMain(t, dir)
+			git(t, dir, "add", "-A")
+			git(t, dir, "commit", "-q", "--allow-empty", "-m", "layout")
+			git(t, dir, "switch", "-q", "-c", "feature")
+			c.change(t, dir)
+			git(t, dir, "add", "-A")
+			git(t, dir, "commit", "-q", "-m", "change")
+			p := &project.Project{Root: dir, Config: project.Config{}}
+			p.Config.Project.DefaultBranch = "main"
+			if got := paths(Diff(p)); strings.Join(got, ",") != strings.Join(c.want, ",") {
+				t.Fatalf("changes = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

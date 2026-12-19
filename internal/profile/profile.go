@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -65,7 +66,77 @@ func adapterFile(rel string) bool {
 // ManagedIn is Managed for a path as git reports it: aitk's own directories may sit behind a
 // symlink inside the repository (docs -> documentation), where git names the target's path.
 func ManagedIn(p *project.Project, rel string) bool {
-	return Managed(rel) || Managed(p.AitkRel(rel))
+	if Managed(rel) {
+		return true
+	}
+	if !linksTrusted(p) {
+		return false
+	}
+	return Managed(p.AitkRel(rel))
+}
+
+var (
+	trustMu sync.Mutex
+	trusted = map[*project.Project]bool{}
+)
+
+// linksTrusted reports whether every link on the way to aitk's directories (docs, docs/ai,
+// docs/adr) already exists, with the same target, where this change started. Only then are
+// the files behind it aitk's own: a link created or retargeted by the change itself
+// (docs/ai -> ../src) would otherwise hide the code behind it from the risk profile and the
+// check fingerprint. Without any such link there is nothing to map, so it is trusted.
+func linksTrusted(p *project.Project) bool {
+	trustMu.Lock()
+	defer trustMu.Unlock()
+	if ok, done := trusted[p]; done {
+		return ok
+	}
+	ok := checkLinks(p)
+	trusted[p] = ok
+	return ok
+}
+
+func checkLinks(p *project.Project) bool {
+	base := ""
+	for _, rel := range []string{"docs", project.DocsAI, project.ADRDir} {
+		fi, err := os.Lstat(p.Path(filepath.FromSlash(rel)))
+		if err != nil || fi.IsDir() {
+			continue // missing or a plain directory: nothing redirects it
+		}
+		if base == "" {
+			if base = trustBase(p); base == "" {
+				return false
+			}
+		}
+		target, err := os.Readlink(p.Path(filepath.FromSlash(rel)))
+		if err != nil {
+			return false // a file, junction or other entry aitk cannot compare: not trusted
+		}
+		out, err := gitx.RunRaw(p.Root, "ls-tree", "-z", base, "--", rel)
+		mode, sha, found := strings.Cut(strings.TrimSuffix(string(out), "\x00"), " blob ")
+		if err != nil || !found || mode != "120000" {
+			return false
+		}
+		sha, _, _ = strings.Cut(sha, "\t")
+		was, err := gitx.RunRaw(p.Root, "cat-file", "blob", sha)
+		if err != nil || filepath.ToSlash(string(was)) != filepath.ToSlash(target) {
+			return false
+		}
+	}
+	return true
+}
+
+// trustBase is where the change started, as the shared history sees it: the merge base with
+// origin's default branch when there is one (on the default branch itself, local commits are
+// part of the change), else the merge base Diff uses.
+func trustBase(p *project.Project) string {
+	if mb, err := gitx.Run(p.Root, "merge-base", "origin/"+p.Config.DefaultBranch(), "HEAD"); err == nil && mb != "" {
+		return mb
+	}
+	if gitx.Head(p.Root) == "" {
+		return ""
+	}
+	return mergeBase(p)
 }
 
 // Change is a changed file with its line count. From is the old path of a rename.
