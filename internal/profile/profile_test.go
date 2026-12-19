@@ -335,3 +335,57 @@ func TestLayoutFromTheNearestMergeBase(t *testing.T) {
 		t.Fatalf("aitk's task file behind an upstream link counted as code: %v", got)
 	}
 }
+
+// A close without a task diffs from a commit that is not a task's start (here the empty tree
+// before the first commit): the layout still comes from the merge base, so aitk's files
+// behind a link already on main are not code changes.
+func TestDiffSinceCommitReadsTheLayoutFromTheMergeBase(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	commitFile(t, dir, "documentation/ai/tasks/T-old.md")
+	if err := os.Symlink("documentation", filepath.Join(dir, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "layout")
+	p := &project.Project{Root: dir, Config: project.Config{}}
+	p.Config.Project.DefaultBranch = "main"
+	for _, c := range paths(DiffSinceCommit(p, EmptyTree(p))) {
+		if strings.HasPrefix(c, "documentation/") {
+			t.Fatalf("aitk's file behind an established link counted as code: %s", c)
+		}
+	}
+}
+
+// Pointing docs/ai at a directory that already existed does not exempt the files there,
+// even when they carry aitk's names (a v1 test fixture, slash commands).
+func TestNewLinkToAnExistingDirectoryKeepsItsFilesCounted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	commitFile(t, dir, "fixtures/v1/current-task.md")
+	commitFile(t, dir, "docs/ai/tasks/T-old.md")
+	base := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD"))
+	git(t, dir, "switch", "-q", "-c", "feature")
+	git(t, dir, "rm", "-rq", "docs/ai")
+	os.MkdirAll(filepath.Join(dir, "docs"), 0o755)
+	if err := os.Symlink("../fixtures/v1", filepath.Join(dir, "docs/ai")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "link")
+	cfg := project.Config{}
+	cfg.Project.DefaultBranch = "main"
+	before := FingerprintAt(&project.Project{Root: dir, Config: cfg}, base)
+	if err := os.WriteFile(filepath.Join(dir, "fixtures/v1/current-task.md"), []byte("forged\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if FingerprintAt(&project.Project{Root: dir, Config: cfg}, base) == before {
+		t.Fatal("an edit to an existing fixture behind a new link left the fingerprint unchanged")
+	}
+}

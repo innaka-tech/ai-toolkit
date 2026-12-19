@@ -1110,14 +1110,14 @@ func TaskChanges(p *project.Project, t *task.Task) []profile.Change {
 			if at, err := time.Parse("2006-01-02T15:04:05Z", hs[0].At); err == nil {
 				since := at.Add(-time.Second).UTC().Format("2006-01-02T15:04:05Z")
 				if cs := profile.CommitsFull(p, since, ""); len(cs) > 0 {
-					return profile.DiffSince(p, parentOf(p, cs[len(cs)-1]))
+					return profile.DiffSinceCommit(p, parentOf(p, cs[len(cs)-1]))
 				}
 			}
 		}
 		// No close yet: everything since aitk was set up (the commit that added aitk.toml).
 		if added, err := gitx.Run(p.Root, "log", "--diff-filter=A", "--format=%H", "--", project.ConfigFile); err == nil && added != "" {
 			lines := strings.Fields(added)
-			return profile.DiffSince(p, parentOf(p, lines[len(lines)-1]))
+			return profile.DiffSinceCommit(p, parentOf(p, lines[len(lines)-1]))
 		}
 		return profile.Diff(p)
 	}

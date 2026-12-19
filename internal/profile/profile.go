@@ -80,7 +80,7 @@ func managedAt(p *project.Project, rel, base string) bool {
 	// Files aitk itself writes under the layout as the working tree has it now (the task file
 	// aitk check records evidence in), so a branch that moves docs/ai can still close. Only
 	// these names count: no code can hide behind a link this way.
-	if g := p.GitRel(project.DocsAI); g != project.DocsAI {
+	if g := newDocsAI(p, base); g != "" {
 		if rest, ok := strings.CutPrefix(rel, g+"/"); ok && bookkeeping.MatchString(rest) {
 			return true
 		}
@@ -88,9 +88,43 @@ func managedAt(p *project.Project, rel, base string) bool {
 	return false
 }
 
+// newDocsAI is where docs/ai lives in the working tree when a link puts it in a directory that
+// did not exist where the change started (a branch moving docs/ai to a new aidocs/): aitk's
+// own bookkeeping there is not code. A directory that already existed (test fixtures,
+// .claude/commands) gets no such exemption, whatever its files are called. "" otherwise.
+func newDocsAI(p *project.Project, base string) string {
+	g := p.GitRel(project.DocsAI)
+	if g == project.DocsAI {
+		return ""
+	}
+	dirsMu.Lock()
+	defer dirsMu.Unlock()
+	key := "new\x00" + base
+	if m, ok := dirsCache[p][key]; ok {
+		return m[project.DocsAI]
+	}
+	starts := []string{base}
+	if base == "" {
+		starts = []string{mergeBase(p)}
+	}
+	for _, c := range starts {
+		if out, err := gitx.RunRaw(p.Root, "ls-tree", c, "--", g); c == "" || err != nil || len(out) > 0 {
+			g = "" // existed there, or the start cannot be read
+		}
+	}
+	if dirsCache[p] == nil {
+		dirsCache[p] = map[string]map[string]string{}
+	}
+	dirsCache[p][key] = map[string]string{project.DocsAI: g}
+	return g
+}
+
 // bookkeeping matches the files aitk writes under docs/ai, relative to it.
 var bookkeeping = regexp.MustCompile(`^(tasks/T-[0-9a-z]{4}[0-9a-z-]*\.md|handoff/[0-9]{8}T[0-9]{6}Z[0-9A-Za-z-]*\.md|knowledge/[0-9A-Za-z_-]+\.md|(current-task|decisions|goals|handoff|knowledge|project-context|conventions)\.md)$`)
 
+// dirsCache holds the layout per Project and start commit for the life of the process. A
+// start point that moves later (a fetch in a long aitk run) can only leave the mapping
+// smaller than it could be, which counts more files as code, never fewer.
 var (
 	dirsMu    sync.Mutex
 	dirsCache = map[*project.Project]map[string]map[string]string{}
@@ -200,8 +234,15 @@ func Diff(p *project.Project) []Change { return DiffSince(p, "") }
 // DiffSince is Diff that also includes everything changed since base (the commit a task
 // started from). On the default branch the merge base is HEAD, so without base, work the task
 // already committed would drop out of its risk profile.
-func DiffSince(p *project.Project, base string) []Change {
-	start := base // the task's recorded start, kept for the layout even after base moves below
+func DiffSince(p *project.Project, base string) []Change { return diffSince(p, base, base) }
+
+// DiffSinceCommit is DiffSince for a base that is not a task's start (the work since the last
+// close): where aitk's directories live is read from the merge base alone.
+func DiffSinceCommit(p *project.Project, base string) []Change { return diffSince(p, base, "") }
+
+// diffSince lists the changes since base; start is the task's recorded start commit that
+// anchors the layout (see aitkDirs), kept even when base moves below after a rebase.
+func diffSince(p *project.Project, base, start string) []Change {
 	byPath := map[string]*Change{}
 	mb := mergeBase(p)
 	if mb == "" {
@@ -473,10 +514,10 @@ func treeFingerprint(p *project.Project, base string) string {
 	// under the working tree's layout (see managedAt).
 	if listed, err := run("ls-files", "-z"); err == nil {
 		var tools []string
-		g := p.GitRel(project.DocsAI)
+		g := newDocsAI(p, base)
 		for _, rel := range strings.Split(listed, "\x00") {
 			rest, under := strings.CutPrefix(rel, g+"/")
-			if adapterFile(rel) || g != project.DocsAI && under && bookkeeping.MatchString(rest) {
+			if adapterFile(rel) || g != "" && under && bookkeeping.MatchString(rest) {
 				tools = append(tools, rel)
 			}
 		}
