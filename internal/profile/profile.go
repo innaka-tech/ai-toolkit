@@ -88,6 +88,8 @@ func managedAt(p *project.Project, rel, base string) bool {
 	return false
 }
 
+var instructionDirs = map[string]bool{"agents": true, "commands": true, "skills": true, "hooks": true, "prompts": true, "rules": true}
+
 // newDocsAI is where docs/ai lives in the working tree when a link puts it in a directory that
 // did not exist where the change started (a branch moving docs/ai to a new aidocs/): aitk's
 // own bookkeeping there is not code. A directory that already existed (test fixtures) or sits
@@ -97,10 +99,10 @@ func newDocsAI(p *project.Project, base string) string {
 	if g == project.DocsAI {
 		return ""
 	}
-	// Never under a dot directory (.claude/commands, .github): AI tools and CI read the .md
-	// files there as instructions, so a new handoff.md there is not bookkeeping.
+	// Never under a dot directory (.claude/commands, .github) or a directory AI tools and
+	// plugins load .md files from as instructions (plugins/x/agents).
 	for _, part := range strings.Split(g, "/") {
-		if strings.HasPrefix(part, ".") {
+		if strings.HasPrefix(part, ".") || instructionDirs[part] {
 			return ""
 		}
 	}
@@ -127,8 +129,10 @@ func newDocsAI(p *project.Project, base string) string {
 	return g
 }
 
-// bookkeeping matches the files aitk writes under docs/ai, relative to it.
-var bookkeeping = regexp.MustCompile(`^(tasks/T-[0-9a-z]{4}[0-9a-z-]*\.md|handoff/[0-9]{8}T[0-9]{6}Z[0-9A-Za-z-]*\.md|knowledge/[0-9A-Za-z_-]+\.md|(current-task|decisions|goals|handoff|knowledge|project-context|conventions)\.md)$`)
+// bookkeeping matches, relative to docs/ai, the files aitk itself writes while a task is
+// checked and closed (its task file, a handoff): nothing a tool reads as instructions has
+// these names in these directories.
+var bookkeeping = regexp.MustCompile(`^(tasks/T-[0-9a-z]{4}[0-9a-z-]*\.md|handoff/[0-9]{8}T[0-9]{6}Z[0-9A-Za-z-]*\.md)$`)
 
 // dirsCache holds the layout per Project and start commit for the life of the process. A
 // start point that moves later (a fetch in a long aitk run) can only leave the mapping

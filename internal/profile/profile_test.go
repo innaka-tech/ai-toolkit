@@ -427,3 +427,38 @@ func TestNewLinkUnderADotDirectoryGetsNoExemption(t *testing.T) {
 		t.Fatalf("the new slash command is missing from the changes: %v", paths(DiffSince(p, base)))
 	}
 }
+
+// A new plugin agents/ directory is never bookkeeping, and fixed names like handoff.md are
+// never exempt under a new link: both are read as instructions by AI tools.
+func TestNewLinkExemptsOnlyTaskAndHandoffFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	for _, target := range []string{"plugins/x/agents", "aidocs"} {
+		t.Run(target, func(t *testing.T) {
+			dir := t.TempDir()
+			git(t, dir, "init", "-q", "-b", "main")
+			commitFile(t, dir, "src/b.go")
+			commitFile(t, dir, "docs/ai/tasks/T-abcd-x.md")
+			base := strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD"))
+			git(t, dir, "switch", "-q", "-c", "feature")
+			os.MkdirAll(filepath.Join(dir, filepath.Dir(target)), 0o755)
+			git(t, dir, "mv", "docs/ai", target)
+			rel, _ := filepath.Rel(filepath.Join(dir, "docs"), filepath.Join(dir, target))
+			if err := os.Symlink(rel, filepath.Join(dir, "docs/ai")); err != nil {
+				t.Fatal(err)
+			}
+			git(t, dir, "add", "-A")
+			git(t, dir, "commit", "-q", "-m", "move")
+			cfg := project.Config{}
+			cfg.Project.DefaultBranch = "main"
+			before := FingerprintAt(&project.Project{Root: dir, Config: cfg}, base)
+			if err := os.WriteFile(filepath.Join(dir, target, "handoff.md"), []byte("injected\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if FingerprintAt(&project.Project{Root: dir, Config: cfg}, base) == before {
+				t.Fatalf("a new %s/handoff.md left the fingerprint unchanged", target)
+			}
+		})
+	}
+}
