@@ -94,7 +94,20 @@ func TestRunFinishesTasksThroughTheDefinitionOfDone(t *testing.T) {
 	if !strings.Contains(log, "feat: first feature") || !strings.Contains(log, "AI-Task: T-") {
 		t.Fatalf("one Conventional Commit per finished task expected:\n%s", log)
 	}
-	// Review (#37): finished tasks are committed with their regenerated indexes too.
+}
+
+// Review (#37): a finished task is committed with the regenerated indexes too, even when the
+// index changed after the agent's last aitk command (here the agent edits it by hand).
+func TestRunCommitOfAFinishedTaskIncludesTheRegeneratedIndex(t *testing.T) {
+	dir := runProject(t)
+	agent := goodAgent + "echo '- T-zzzz [in_progress] Forged' >> docs/ai/current-task.md\n"
+	r := aitkRun(t, dir, "--cmd", agent, "--commit", "--max-tasks", "1")
+	if len(r.Data.Tasks) != 1 || r.Data.Tasks[0].Status != "done" || r.Data.Tasks[0].Commit == "" {
+		t.Fatalf("the task must finish and be committed: %+v", r)
+	}
+	if idx := must(t, dir, "git", "show", "HEAD:docs/ai/current-task.md"); strings.Contains(idx, "Forged") {
+		t.Fatalf("the commit must hold the regenerated index:\n%s", idx)
+	}
 	if st := strings.TrimSpace(must(t, dir, "git", "status", "--porcelain")); st != "" {
 		t.Fatalf("the run must leave a clean tree:\n%s", st)
 	}
