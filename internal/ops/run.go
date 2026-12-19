@@ -724,6 +724,14 @@ func layoutDirs() []string {
 	return ds
 }
 
+// writesTo reports whether d is a part of docs/ai/tasks, where aitk writes task files and so
+// must stay inside the repository. docs/adr only decides which files are aitk's own: a link
+// there that leads out of the repository, or nowhere, maps nothing (profile.aitkDirs).
+func writesTo(d string) bool {
+	t := filepath.FromSlash(project.TasksDir)
+	return d == t || strings.HasPrefix(t, d+string(filepath.Separator))
+}
+
 // moved names the first part of the layout that no longer resolves inside the repository: any
 // existing component of docs/ai/tasks or docs/adr that now resolves elsewhere, a component the
 // attempt created as a symlink or junction, and a .git directory that was replaced. Empty means
@@ -735,8 +743,8 @@ func (g *attemptGuard) moved(p *project.Project) string {
 	for _, d := range layoutDirs() {
 		got, err := filepath.EvalSymlinks(filepath.Join(p.Root, d))
 		if err != nil {
-			if _, lerr := os.Lstat(filepath.Join(p.Root, d)); lerr != nil {
-				continue // missing: restored as a plain directory below
+			if _, lerr := os.Lstat(filepath.Join(p.Root, d)); lerr != nil || !writesTo(d) {
+				continue // missing: restored as a plain directory below; a dangling ADR link hides nothing
 			}
 			return filepath.ToSlash(d) + " (cannot be resolved)"
 		}
@@ -749,7 +757,7 @@ func (g *attemptGuard) moved(p *project.Project) string {
 				return filepath.ToSlash(d) + " (created as a link)"
 			}
 		}
-		if r, err := filepath.Rel(g.realRoot, got); err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		if r, err := filepath.Rel(g.realRoot, got); writesTo(d) && (err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator))) {
 			return filepath.ToSlash(d) + " (a link out of the repository)"
 		}
 	}

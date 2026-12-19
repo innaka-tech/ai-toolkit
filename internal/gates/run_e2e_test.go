@@ -1887,3 +1887,17 @@ func TestRunGuardsTheADRLayout(t *testing.T) {
 		}
 	}
 }
+
+// A docs/adr link a person set up before the run, to a shared folder outside the repository or
+// to one that is not there, maps nothing and does not stop the run.
+func TestRunKeepsAnADRLinkOutOfTheRepository(t *testing.T) {
+	for _, target := range []string{t.TempDir(), "../../missing-adr"} {
+		dir := newRunProject(t, "")
+		must(t, dir, "sh", "-c", "git rm -rqf docs/adr && rm -rf docs/adr && ln -s "+target+" docs/adr && git add -A && git commit -qm 'chore: shared adr'")
+		twoTasks(t, dir)
+		r := aitkRun(t, dir, "--cmd", "echo x > feature.txt", "--max-attempts", "1", "--max-tasks", "1")
+		if len(r.Data.Tasks) == 0 || strings.Contains(r.Data.Stopped, "could not restore") || strings.Contains(r.Data.Tasks[0].Note, "docs/adr") {
+			t.Fatalf("%s: an unchanged docs/adr link must not stop the run: %+v", target, r)
+		}
+	}
+}
