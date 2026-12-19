@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-12-19
+
+`aitk run --commit` leaves a clean tree.
+
 ### Fixed
 
 - `aitk run --commit` no longer leaves `docs/ai/current-task.md` modified after it hands a task over or commits a task's work: the run regenerates the generated indexes (`current-task.md`, `decisions.md`, …) before each commit, and again after setting unfinished work aside, so the hand-over commit does not index an ADR that went into the stash, and the tree is clean. If the indexes cannot be written before the commit, nothing is committed and the run stops; if they cannot be refreshed after the work is set aside, the run stops with the hand-over commit made (check `git status`).

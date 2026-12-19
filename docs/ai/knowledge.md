@@ -4,5 +4,4 @@
 
 Entries live in docs/ai/knowledge/<topic>.md. Search: `aitk knowledge search "<query>"`.
 
-- [_inbox](knowledge/_inbox.md): 13 entries
-- [_inbox](knowledge/_inbox.md): 15 entries
+- [_inbox](knowledge/_inbox.md): 16 entries
