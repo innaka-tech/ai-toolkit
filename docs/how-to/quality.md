@@ -13,6 +13,11 @@ audit = "strict"      # security audit required before done: off | strict | all
 
 [uat]
 required = "strict"   # a person accepts before done: none | strict | standard | all
+
+[e2e]
+cmd = "npx playwright test"   # end-to-end tests, slower than the check
+required = "strict"           # profiles that need a passing run before done: off | strict | standard | all
+timeout = "30m"
 ```
 
 ## A strict task, end to end
@@ -20,7 +25,7 @@ required = "strict"   # a person accepts before done: none | strict | standard |
 ```bash
 aitk task new "Refund payments" --ac "Given a paid order, when finance refunds it, then …" --start
 # … work …
-aitk check
+aitk check                     # with [e2e]: also runs the end-to-end tests once the check passes (or: aitk e2e)
 aitk security checklist        # add the ASVS checklist; verify each item or write "N/A: <reason>" and check it
 aitk audit                     # dependencies, static analysis, secrets
 aitk review pass --findings 0  # twice, one by a tool that did not build it
