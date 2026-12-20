@@ -1,0 +1,80 @@
+package cli
+
+import (
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// e2eRepo is a project whose [e2e] cmd passes when e2e-ok.txt exists, with sensitive db/ paths
+// and no audit or ASVS checklist, so close reaches the end-to-end gate.
+func e2eRepo(t *testing.T, extra string) string {
+	t.Helper()
+	dir := repo(t)
+	initRepo(t, dir)
+	e2e := "test -f e2e-ok.txt"
+	if runtime.GOOS == "windows" {
+		e2e = "if exist e2e-ok.txt (exit 0) else (exit 1)"
+	}
+	cfg := strings.Replace(read(t, dir, "aitk.toml"), "sensitive_paths = []", `sensitive_paths = ["db/**"]`, 1)
+	write(t, dir, "aitk.toml", cfg+"\n[security]\naudit = \"off\"\nasvs_level = 0\n\n[e2e]\ncmd = '"+e2e+"'\n"+extra)
+	run(t, dir, "git", "add", "-A")
+	run(t, dir, "git", "commit", "-qm", "chore: aitk")
+	return dir
+}
+
+func TestE2EGatesStrictWorkAndRunsAfterAPassingCheck(t *testing.T) {
+	dir := e2eRepo(t, "")
+	newStarted(t, dir, "Add payments table", "--ac", "migration applies")
+	write(t, dir, "db/001.sql", "create table payments(id int);\n")
+	write(t, dir, "ok.txt", "1")
+	fillRisk(t, dir)
+	mustOK(t, aitk(t, dir, "task", "update", "--ac-done", "1"))
+	close := func() res { return aitk(t, dir, "close", "--summary", "Added payments table", "--knowledge", "none") }
+
+	r := aitk(t, dir, "check") // passes, then the strict task's end-to-end tests run and fail
+	expect(t, r, 1, "E_E2E_FAILED")
+	expect(t, close(), 3, "E_DOD_E2E")
+
+	write(t, dir, "e2e-ok.txt", "1")
+	r = aitk(t, dir, "check")
+	mustOK(t, r)
+	if e, ok := data(r)["e2e"].(map[string]any); !ok || e["exit_code"].(float64) != 0 {
+		t.Fatalf("a passing check on strict work must run the end-to-end tests: %v", data(r))
+	}
+	if r := close(); strings.Contains(r.stdout+r.stderr, "E_DOD_E2E") {
+		t.Fatalf("a passing end-to-end run must satisfy the gate: %s%s", r.stdout, r.stderr)
+	}
+}
+
+func TestE2ESkipsLighterWork(t *testing.T) {
+	dir := e2eRepo(t, "")
+	newStarted(t, dir, "Fix typo")
+	write(t, dir, "ok.txt", "1")
+	write(t, dir, "README.md", "hello world\n")
+	r := aitk(t, dir, "check")
+	mustOK(t, r)
+	if _, ok := data(r)["e2e"]; ok {
+		t.Fatalf("lite work must not run the end-to-end tests: %v", data(r))
+	}
+	r = aitk(t, dir, "close", "--summary", "typo", "--knowledge", "none")
+	mustOK(t, r)
+	if data(r)["status"] != "done" {
+		t.Fatalf("lite work closes without end-to-end tests: %v", data(r))
+	}
+}
+
+func TestE2ERequiredForStandardWhenConfigured(t *testing.T) {
+	dir := e2eRepo(t, "required = \"all\"\n")
+	newStarted(t, dir, "Fix typo")
+	write(t, dir, "ok.txt", "1")
+	write(t, dir, "README.md", "hello world\n")
+	expect(t, aitk(t, dir, "check"), 1, "E_E2E_FAILED")
+	expect(t, aitk(t, dir, "close", "--summary", "typo", "--knowledge", "none"), 3, "E_DOD_E2E")
+}
+
+func TestE2ENotConfigured(t *testing.T) {
+	dir := repo(t)
+	initRepo(t, dir)
+	expect(t, aitk(t, dir, "e2e"), 3, "E_E2E_NOT_CONFIGURED")
+}

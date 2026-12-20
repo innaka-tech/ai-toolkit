@@ -1901,3 +1901,27 @@ func TestRunKeepsAnADRLinkOutOfTheRepository(t *testing.T) {
 		}
 	}
 }
+
+// aitk run reruns the end-to-end tests the task's profile needs itself: an agent that closed
+// on a passing run and then broke them does not finish the task.
+func TestRunRerunsTheEndToEndTests(t *testing.T) {
+	cfg := "\n[e2e]\ncmd = \"test -f e2e-ok.txt\"\nrequired = \"all\"\n"
+	close := "touch ok.txt e2e-ok.txt\naitk task update --ac-done 1\naitk check\naitk close --summary done --knowledge none\n"
+	for _, c := range []struct {
+		name, after string
+		done        bool
+	}{{"kept", "", true}, {"broken after close", "rm e2e-ok.txt\n", false}} {
+		dir := newRunProject(t, cfg)
+		must(t, dir, "git", "add", "-A")
+		must(t, dir, "git", "commit", "-qm", "chore: e2e")
+		twoTasks(t, dir)
+		r := aitkRun(t, dir, "--cmd", close+c.after, "--max-attempts", "1", "--max-tasks", "1")
+		if len(r.Data.Tasks) == 0 {
+			t.Fatalf("%s: no task ran: %+v", c.name, r)
+		}
+		got := r.Data.Tasks[0]
+		if done := got.Status == "done"; done != c.done || (!c.done && !strings.Contains(got.Note, "end-to-end")) {
+			t.Fatalf("%s: %+v", c.name, got)
+		}
+	}
+}

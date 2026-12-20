@@ -164,6 +164,9 @@
         "check": {
           "$ref": "#/$defs/check"
         },
+        "e2e": {
+          "$ref": "#/$defs/check"
+        },
         "commits": {
           "type": "array",
           "items": {

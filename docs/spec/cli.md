@@ -47,7 +47,8 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `aitk task show <id>` | Print one task. |
 | `aitk task update <id> [--status S] [--ac-done N[,N…]]… [--add-ac "<c>"] [--note "<text>"] [--tag T]` | Edit structured fields without hand-editing YAML. |
 | `aitk task block <id> --reason "<text>"` | Status → `blocked`. |
-| `aitk check` | Run `check.cmd` with `check.timeout`; record evidence on the active task. Exit 1 if the command fails. |
+| `aitk check` | Run `check.cmd` with `check.timeout`; record evidence on the active task. Exit 1 if the command fails. When it passes and the active task's profile needs end-to-end tests (`e2e.required`), it runs them next, as `aitk e2e` does. |
+| `aitk e2e` | Run `e2e.cmd` with `e2e.timeout` (default `30m`); record evidence on the active task. Exit 1 if the command fails, 3 (`E_E2E_NOT_CONFIGURED`) without `[e2e] cmd`. |
 | `aitk close --summary "<text>" --knowledge "<text>\|none" [--next "<step>"]... [--status S]` | Apply the Definition of Done, write evidence, handoff, and knowledge. |
 | `aitk run [--agent A \| --cmd C] [--max-tasks N] [--max-attempts N] [--timeout MIN] [--goal G] [--tag T] [--commit] [--dry-run]` | Autonomous loop: for each ready task (as `task next`), start it and run a headless agent with the brief and rules (`$AITK_RUN_TASK`, `$AITK_RUN_PROMPT_FILE`, `AITK_RUN=1`). Never changes a task to done itself: the agent's `close` must pass the Definition of Done, and aitk verifies it (handoff, DoD on current files, check rerun) or reopens the task. Afterwards `done`/`in_review`/`blocked` move on; anything else after `--max-attempts` is closed as `blocked` with a handoff. Stops when nothing is ready, after `--max-tasks`, after two unfinished tasks in a row, or when the agent cannot start. `--commit` needs a clean tree (`E_RUN_DIRTY`), commits finished work per task, and stashes unfinished work. One run per worktree (`E_LOCKED`). Defaults from `[run]`. |
 | `aitk impact` | For each changed source file: files referencing it (by file name, and by Go import path) and the tests covering it (referencing tests, tests of the same unit, tests changed with it); `untested` lists changed files without any. Heuristic, not a call graph. |
@@ -120,6 +121,9 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `E_DOD_SECURITY` | 3 | Strict task without a verified OWASP ASVS checklist | `aitk security checklist <id>` |
 | `E_DOD_AUDIT` | 3 | Security audit missing, failing, or stale | `aitk audit` |
 | `E_AUDIT_FAILED` | 1 | A scanner or the secret scan found problems | fix and rerun `aitk audit` |
+| `E_DOD_E2E` | 3 | End-to-end run missing, failing, or stale for a profile `e2e.required` covers | `aitk e2e` |
+| `E_E2E_FAILED` | 1 | The end-to-end command exited non-zero or timed out | fix and rerun `aitk e2e` |
+| `E_E2E_NOT_CONFIGURED` | 3 | `aitk e2e` without `[e2e] cmd` | add `[e2e] cmd = "<command>"` to aitk.toml |
 | `E_UAT_AGENT` | 3 | An AI agent tried to accept or reject on a person's behalf | the user runs `aitk uat accept <id>` |
 | `E_SECRET` | 3 | Recorded text contains a credential | remove it |
 | `E_RELEASE_NOTHING`, `E_RELEASE_DIRTY`, `E_RELEASE_CHECK` | 3 | Nothing releasable, uncommitted changes, failing check | commit work / `--bump`; commit or stash; fix the check |

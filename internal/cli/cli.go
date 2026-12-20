@@ -214,7 +214,7 @@ func (a *app) root() *cobra.Command {
 	root.PersistentFlags().StringVarP(&a.dir, "path", "C", "", "run as if started in this directory")
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.AddCommand(a.initCmd(), a.migrateCmd(), a.doctorCmd(), a.briefCmd(), a.taskCmd(), a.checkCmd(), a.closeCmd(),
-		a.reviewCmd(), a.knowledgeCmd(), a.adrCmd(), a.versionCmd(), a.mcpCmd(), a.adaptersCmd(), a.hooksCmd(), a.hookCmd(), a.ciCmd(), a.workCmd(), a.switchCmd(), a.reportCmd(), a.logCmd(), a.pluginCmd(), a.importCmd(), a.deployCmd(), a.uatCmd(), a.securityCmd(), a.auditCmd(), a.releaseCmd(), a.goalCmd(), a.runCmd(), a.impactCmd(), a.setupCmd(), a.promptCmd(), a.standardsCmd(), a.debtCmd(), a.slopCmd())
+		a.reviewCmd(), a.knowledgeCmd(), a.adrCmd(), a.versionCmd(), a.mcpCmd(), a.adaptersCmd(), a.hooksCmd(), a.hookCmd(), a.ciCmd(), a.workCmd(), a.switchCmd(), a.reportCmd(), a.logCmd(), a.pluginCmd(), a.importCmd(), a.deployCmd(), a.uatCmd(), a.securityCmd(), a.auditCmd(), a.e2eCmd(), a.releaseCmd(), a.goalCmd(), a.runCmd(), a.impactCmd(), a.setupCmd(), a.promptCmd(), a.standardsCmd(), a.debtCmd(), a.slopCmd())
 	a.groupsAnswer(root)
 	// Under --json, help is an envelope too (stdout must hold exactly one JSON object).
 	defHelp := root.HelpFunc()
@@ -813,6 +813,30 @@ func (a *app) checkCmd() *cobra.Command {
 		res := &result{data: r}
 		if r != nil {
 			res.human = fmt.Sprintf("check: exit %d in %d ms", r.ExitCode, r.DurationMs)
+			if r.E2E != nil {
+				res.human += fmt.Sprintf("\ne2e: exit %d in %d ms (the task's profile needs end-to-end tests)", r.E2E.ExitCode, r.E2E.DurationMs)
+			}
+			if r.Task == "" {
+				res.warnings = append(res.warnings, "no active task: evidence not recorded (aitk task start <id>)")
+			}
+		}
+		return res, err
+	})
+	return c
+}
+
+func (a *app) e2eCmd() *cobra.Command {
+	c := &cobra.Command{Use: "e2e", Short: "Run the project's end-to-end tests ([e2e] cmd) and record evidence on the active task", Args: cobra.NoArgs}
+	c.RunE = a.wrap(func(*cobra.Command, []string) (*result, error) {
+		p, err := a.openWrite()
+		if err != nil {
+			return nil, err
+		}
+		r, err := ops.E2E(p, !a.json)
+		res := &result{}
+		if r != nil {
+			res.data = r
+			res.human = fmt.Sprintf("e2e: exit %d in %d ms", r.ExitCode, r.DurationMs)
 			if r.Task == "" {
 				res.warnings = append(res.warnings, "no active task: evidence not recorded (aitk task start <id>)")
 			}

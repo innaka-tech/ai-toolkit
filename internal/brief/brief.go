@@ -214,6 +214,9 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 		b.Goal = goalInfo(p, t.Goal, tasks)
 	}
 	b.Rules = rules(b.Profile, p.Config.Check.Cmd != "")
+	if p.Config.E2ERequired(b.Profile) {
+		b.Rules = append(b.Rules[:len(b.Rules)-1], "End-to-end tests must pass on the final code: `aitk check` runs them after a passing check (or run `aitk e2e`).", b.Rules[len(b.Rules)-1])
+	}
 	// The task's own profile counts from the start: at task start the diff is empty (lite),
 	// but the rules must already say how the task will be finished.
 	ruleProf := b.Profile // already what close will use (pinned, unless the diff is strict)

@@ -122,6 +122,8 @@ func New(root, version string, exec Exec) *mcp.Server {
 	add(s, h, "task_show", "Show one task with its criteria.", func(in idIn) []string { return []string{"task", "show", "--", in.ID} })
 	add(s, h, "check", "Run the project's check command; records evidence on the active task. Must pass before close.",
 		func(struct{}) []string { return []string{"check"} })
+	add(s, h, "e2e", "Run the project's end-to-end tests ([e2e] cmd); records evidence on the active task. Required before close for strict tasks by default; check runs it automatically when the task needs it.",
+		func(struct{}) []string { return []string{"e2e"} })
 	add(s, h, "close", "Finish the session. Applies the Definition of Done; on rejection the error says exactly what to do.",
 		func(in closeIn) []string {
 			a := []string{"close", "--summary", in.Summary, "--knowledge", in.Knowledge}

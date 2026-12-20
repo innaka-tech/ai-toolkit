@@ -21,6 +21,7 @@ Lalu cukup minta pekerjaannya ke agen ("tambahkan export CSV"). Agen membaca bri
 | Agen tidak lupa antar sesi | `aitk brief`: satu ringkasan terbatas (≤ 4k token) berisi task aktif, handoff terakhir, konvensi, dan knowledge yang relevan |
 | "Selesai" benar-benar selesai | `aitk close` menolak sampai check lolos di kode terakhir dan semua acceptance criteria terpenuhi |
 | Review sampai 0, baru pindah task | Task tertahan di `in_review` sampai satu review pass menemukan 0 temuan, dan agen tidak bisa memulai task lain sebelum yang aktif selesai (aktif secara default) |
+| E2E test untuk perubahan berisiko | `[e2e] cmd` di `aitk.toml` (misalnya `npx playwright test`): `aitk check` menjalankannya otomatis setelah check lolos, hanya untuk task yang membutuhkannya (strict secara default; `required = "standard"` atau `"all"`); close ditolak sampai e2e lolos di kode terakhir |
 | Perbaikan tidak merusak bagian lain | Bug fix wajib punya test regresi; `aitk impact` menunjukkan kode yang terdampak dan yang belum tercakup test |
 | Standar development yang sama di semua proyek | `aitk standards`: 14 standar bawaan, bisa ditimpa per proyek |
 | Peran SDLC seperti tim sungguhan | Persona PM, analyst, architect, DBA, UX, QA, security, DevOps, auditor, writer, dan team lead |
