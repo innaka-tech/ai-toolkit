@@ -536,14 +536,18 @@ func Check(p *project.Project, stream bool) (*CheckResult, error) {
 		}
 		return res, apperr.New("E_CHECK_FAILED", apperr.ExitRuntime, "fix the failures, then run: aitk check", "%s (exit %d)", msg, r.ExitCode)
 	}
+	// The end-to-end tests the Definition of Done needs run right after a passing check, so the
+	// agent never has to remember them; lighter work skips them. Without a task, a close makes
+	// an implicit lite task, which reuses this run.
+	need := p.Config.E2ERequired("lite")
 	if res.Task != "" {
-		// The end-to-end tests the task's Definition of Done needs run right after a passing
-		// check, so the agent never has to remember them; lighter work skips them.
-		if t, err := task.Find(p, res.Task); err == nil && p.Config.E2ERequired(taskProfile(p, t)) {
-			e, err := E2E(p, stream)
-			res.E2E = e
-			return res, err
-		}
+		t, err := task.Find(p, res.Task)
+		need = err == nil && p.Config.E2ERequired(taskProfile(p, t))
+	}
+	if need {
+		e, err := E2E(p, stream)
+		res.E2E = e
+		return res, err
 	}
 	return res, nil
 }
@@ -623,9 +627,14 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 				Created: now, Updated: now, CreatedBy: Tool()}, Body: task.NewBody(in.Summary, nil)}
 			_, t.Base = windowStart(p) // the check it reuses was fingerprinted from there (activeBase)
 			implicit = true
+			t.Evidence = &task.Evidence{}
 			if s.LastCheck != nil {
 				c := *s.LastCheck
-				t.Evidence = &task.Evidence{Check: &c}
+				t.Evidence.Check = &c
+			}
+			if s.LastE2E != nil {
+				e := *s.LastE2E
+				t.Evidence.E2E = &e
 			}
 		}
 		// The diff decides; a pinned profile applies unless the diff touches sensitive paths,

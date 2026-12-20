@@ -22,6 +22,7 @@ Then just ask your agent for the work ("add a CSV export"). It reads the brief, 
 | Memory files rot | Notes grow without bound (we measured 180k tokens of "context" in one real project) | Knowledge is filed by topic, deduplicated, archived, and ranked by the files you are touching |
 | "Done" isn't done | The agent says it's finished; tests are red, criteria unmet | `aitk close` refuses until the check passes on the current code and every acceptance criterion is satisfied |
 | Review findings get left behind | The agent reviews once, notes problems, and moves on | Review until clean (on by default): a task waits in `in_review` until a review pass finds 0, and the agent cannot start another task until its active one is finished |
+| Risky changes ship without end-to-end tests | The slow suite either runs on every change or gets skipped | `[e2e] cmd` in `aitk.toml` (e.g. `npx playwright test`): `aitk check` runs it after a passing check only for tasks that need it (strict by default; `required = "standard"` or `"all"`), and close waits until it passes on the final code |
 | Fixes break other things | A fix ships without a test; the bug returns, or something that depended on the code breaks | Bug fixes need a regression test; `aitk impact` shows what references the changed code and what no test covers |
 | Parallel agents collide | Two agents edit the same task or files | Task claims, one worktree and branch per task, merge rules that keep parallel branches conflict-free |
 | Rules in prompts get skipped | Long instructions are ignored on small tasks | Gates run in git hooks, CI, the MCP server, and `aitk run`, not in the prompt |
@@ -93,7 +94,7 @@ Your own: a markdown file in `docs/ai/commands/` becomes a slash command in ever
 |---|---|---|
 | `lite` | ≤ 3 files and ≤ 100 lines | passing check on the final code, summary, knowledge; criteria optional, but any written must be met |
 | `standard` | default | + every acceptance criterion satisfied, and review passes until one finds 0 (`[quality] review = "standard"`, on by default; `strict` restores the old behaviour) |
-| `strict` | touches `risk.sensitive_paths` (auth, migrations, infra…) | + risk analysis (STRIDE), OWASP ASVS checklist, passing security audit, and two review passes (the last with zero findings, one clean pass by a tool that did not work on the task) |
+| `strict` | touches `risk.sensitive_paths` (auth, migrations, infra…) | + risk analysis (STRIDE), OWASP ASVS checklist, passing security audit, passing end-to-end tests when `[e2e] cmd` is set, and two review passes (the last with zero findings, one clean pass by a tool that did not work on the task) |
 
 On every profile, a task tagged `bug` needs a test file among its changes, and user acceptance by a person can be required (`uat.required`). When `close` refuses, the error says exactly what to run next (`fix: aitk task update T-k3m9 --ac-done 2`), so even small models recover on their own.
 
@@ -118,7 +119,7 @@ aitk task next                                   # what is ready, in dependency 
 aitk run --agent claude-code --commit --max-tasks 5
 ```
 
-`aitk run` works through the ready tasks one at a time with a headless agent: `claude-code`, `codex`, `opencode`, `gemini-cli`, or any command (`--cmd`). aitk does not take the agent's word that a task is done. It restores what an agent must not change for itself (user acceptance, reviews, risk profile, tags, criteria), runs the check and any required audit itself, and applies the Definition of Done. Work that needs a person waits for them; unfinished work is handed over as blocked with a handoff (and, with `--commit`, stashed); the run stops when it gets stuck. See [how far the verification goes](docs/how-to/autopilot.md#how-far-the-verification-goes).
+`aitk run` works through the ready tasks one at a time with a headless agent: `claude-code`, `codex`, `opencode`, `gemini-cli`, or any command (`--cmd`). aitk does not take the agent's word that a task is done. It restores what an agent must not change for itself (user acceptance, reviews, risk profile, tags, criteria), runs the check, any required audit and any required end-to-end tests itself, and applies the Definition of Done. Work that needs a person waits for them; unfinished work is handed over as blocked with a handoff (and, with `--commit`, stashed); the run stops when it gets stuck. See [how far the verification goes](docs/how-to/autopilot.md#how-far-the-verification-goes).
 
 During an attempt aitk guards `aitk.toml`, other tasks' files, the fields that set the task's own gates (profile, reviewers, UAT, `base`), and the git configuration its own git commands read. Whatever the agent changed is put back and named in the task's note. Commits skip the repository's hooks, rebuild the index from `HEAD`, and check the content of every aitk state file before committing; anything aitk cannot restore stops the run. `aitk run` is not a sandbox: run agents you do not trust in a container or VM, and review their commits like any contributor's.
 

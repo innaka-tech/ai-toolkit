@@ -407,14 +407,15 @@ func hasID(b []byte) bool {
 	return ok && string(bytes.TrimSpace(id)) != "null"
 }
 
-// settle waits, at end of input, until every request read has been answered (at most 15
-// minutes, longer than the default check timeout), so a client that writes its requests and
-// closes stdin still gets every answer.
+// settle waits, at end of input, until every request read has been answered (at most 45
+// minutes, longer than the default check timeout plus the default end-to-end timeout that a
+// passing check can run next), so a client that writes its requests and closes stdin still
+// gets every answer.
 func settle(w io.Writer) {
 	if w != io.Writer(out) {
 		return // only the real stdio transport has an SDK answering behind it
 	}
-	deadline := time.Now().Add(15 * time.Minute)
+	deadline := time.Now().Add(45 * time.Minute)
 	for inflight.Load() > 0 && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}

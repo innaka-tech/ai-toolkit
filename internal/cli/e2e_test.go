@@ -78,3 +78,35 @@ func TestE2ENotConfigured(t *testing.T) {
 	initRepo(t, dir)
 	expect(t, aitk(t, dir, "e2e"), 3, "E_E2E_NOT_CONFIGURED")
 }
+
+// A close without a task runs and keeps the end-to-end run when the gate covers lite work.
+func TestE2EForACloseWithoutATask(t *testing.T) {
+	dir := e2eRepo(t, "required = \"all\"\n")
+	write(t, dir, "ok.txt", "1")
+	write(t, dir, "e2e-ok.txt", "1")
+	write(t, dir, "README.md", "hello world\n")
+	r := aitk(t, dir, "check")
+	mustOK(t, r)
+	if _, ok := data(r)["e2e"]; !ok {
+		t.Fatalf("a check without a task must run the end-to-end tests the close will need: %v", data(r))
+	}
+	r = aitk(t, dir, "close", "--summary", "typo", "--knowledge", "none")
+	mustOK(t, r)
+	if data(r)["status"] != "done" {
+		t.Fatalf("the implicit task must reuse the end-to-end run: %v", data(r))
+	}
+}
+
+// Failing end-to-end runs count toward "stop and ask", even when the check before them passes.
+func TestE2EFailuresStopTheAgent(t *testing.T) {
+	dir := e2eRepo(t, "")
+	newStarted(t, dir, "Add payments table", "--ac", "migration applies")
+	write(t, dir, "db/001.sql", "create table payments(id int);\n")
+	write(t, dir, "ok.txt", "1")
+	expect(t, aitk(t, dir, "check"), 1, "E_E2E_FAILED")
+	r := aitk(t, dir, "check")
+	expect(t, r, 1, "E_E2E_FAILED")
+	if !strings.Contains(r.stdout+r.stderr, "stop and ask the user") {
+		t.Fatalf("the second failing end-to-end run must tell the agent to stop: %s%s", r.stdout, r.stderr)
+	}
+}

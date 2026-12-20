@@ -50,6 +50,15 @@ func E2E(p *project.Project, stream bool) (*E2EResult, error) {
 	}
 	c, timedOut := runE2E(p, profile.FingerprintAt(p, activeBase(p)), stream)
 	res := &E2EResult{Check: *c, TimedOut: timedOut}
+	if err := WithLock(p, func() error {
+		s := session.Load(p)
+		e := res.Check
+		s.LastE2E = &e
+		return session.Save(p, s)
+	}); err != nil {
+		return res, err
+	}
+	failures := 0
 	if id := session.Load(p).Active(); id != "" {
 		if err := WithLock(p, func() error {
 			t, err := task.Find(p, id)
@@ -61,6 +70,12 @@ func E2E(p *project.Project, stream bool) (*E2EResult, error) {
 			}
 			e := res.Check
 			t.Evidence.E2E = &e
+			if e.ExitCode != 0 {
+				t.Evidence.E2EFailures++
+			} else {
+				t.Evidence.E2EFailures = 0
+			}
+			failures = t.Evidence.E2EFailures
 			t.Updated = task.Now()
 			res.Task = t.ID
 			return task.Save(p, t)
@@ -72,6 +87,11 @@ func E2E(p *project.Project, stream bool) (*E2EResult, error) {
 		msg := "end-to-end tests failed"
 		if timedOut {
 			msg = "end-to-end tests timed out after " + p.Config.E2ETimeout()
+		}
+		if failures >= StopAfterFailures {
+			return res, apperr.New("E_E2E_FAILED", apperr.ExitRuntime,
+				`stop and ask the user, or hand over: aitk close --status blocked --summary "<what you tried>" --knowledge "<what you learned>"`,
+				"%s (exit %d); this is failure %d in a row for %s, so stop retrying", msg, c.ExitCode, failures, res.Task)
 		}
 		return res, apperr.New("E_E2E_FAILED", apperr.ExitRuntime, "fix the failures, then run: aitk e2e", "%s (exit %d)", msg, c.ExitCode)
 	}

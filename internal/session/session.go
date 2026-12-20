@@ -19,6 +19,7 @@ type Session struct {
 	StartedAt     string      `json:"started_at,omitempty"`
 	Tool          string      `json:"tool,omitempty"`
 	LastCheck     *task.Check `json:"last_check,omitempty"`
+	LastE2E       *task.Check `json:"last_e2e,omitempty"`
 	LastTask      string      `json:"last_task,omitempty"`
 	LastTaskAt    string      `json:"last_task_at,omitempty"`
 }

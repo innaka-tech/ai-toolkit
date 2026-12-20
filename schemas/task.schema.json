@@ -193,6 +193,11 @@
           "minimum": 0,
           "description": "Consecutive failing checks; reset by a passing check. At 2 or more, agents must stop and ask the user or hand over."
         },
+        "e2e_failures": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Consecutive failing end-to-end runs; reset by a passing run. At 2 or more, agents must stop and ask the user or hand over."
+        },
         "uat": {
           "type": "object",
           "additionalProperties": false,

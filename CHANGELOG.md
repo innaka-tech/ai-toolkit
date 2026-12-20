@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- End-to-end tests as their own gate: `[e2e] cmd` (with `timeout`, default `30m`, and `required`: `strict` by default, `standard`, `all` or `off`) and `aitk e2e`, which records the run on the active task (also an MCP tool). A passing `aitk check` runs them next when the active task's profile needs them, so the slow suite runs only for risky work; `aitk close` refuses with `E_DOD_E2E` until a run passed on the current code, and `aitk run` reruns them itself and protects their evidence like the audit's.
+- End-to-end tests as their own gate: `[e2e] cmd` (with `timeout`, default `30m`, and `required`: `strict` by default, `standard`, `all` or `off`) and `aitk e2e`, which records the run on the active task (also an MCP tool). A passing `aitk check` runs them next when the active task's profile needs them, so the slow suite runs only for risky work; `aitk close` refuses with `E_DOD_E2E` until a run passed on the current code, and `aitk run` reruns them itself and protects their evidence like the audit's. Without a task, a check runs them when they cover lite work and a close reuses that run; two failing runs in a row tell the agent to stop and ask, like failing checks.
 
 ### Fixed
 

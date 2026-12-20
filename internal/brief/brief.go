@@ -214,16 +214,14 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 		b.Goal = goalInfo(p, t.Goal, tasks)
 	}
 	b.Rules = rules(b.Profile, p.Config.Check.Cmd != "")
-	if p.Config.E2ERequired(b.Profile) {
-		b.Rules = append(b.Rules[:len(b.Rules)-1], "End-to-end tests must pass on the final code: `aitk check` runs them after a passing check (or run `aitk e2e`).", b.Rules[len(b.Rules)-1])
-	}
 	// The task's own profile counts from the start: at task start the diff is empty (lite),
 	// but the rules must already say how the task will be finished.
 	ruleProf := b.Profile // already what close will use (pinned, unless the diff is strict)
 	if t != nil && !t.ProfilePinned && len(b.Changed) == 0 && rank(t.Profile) > rank(ruleProf) {
 		ruleProf = t.Profile
 	}
-	extra := append(reviewRules(p.Config, t, ruleProf), characterRules(p.Config)...)
+	extra := append(e2eRules(p.Config, ruleProf), reviewRules(p.Config, t, ruleProf)...)
+	extra = append(extra, characterRules(p.Config)...)
 	b.Rules = append(b.Rules[:len(b.Rules)-1], append(extra, b.Rules[len(b.Rules)-1])...)
 	if p.Config.AutoPersona() {
 		b.Personas, b.Standards = pickPersonas(p, t, b.Profile, b.Changed)
@@ -305,6 +303,17 @@ func firstLines(s string, n int) string {
 		ls = append(ls[:n], "…")
 	}
 	return strings.TrimSpace(strings.Join(ls, "\n"))
+}
+
+// e2eRules says how the end-to-end tests the profile needs get run.
+func e2eRules(c project.Config, prof string) []string {
+	switch {
+	case !c.E2ERequired(prof):
+		return nil
+	case c.Check.Cmd != "":
+		return []string{"End-to-end tests must pass on the final code: `aitk check` runs them after a passing check (or run `aitk e2e`)."}
+	}
+	return []string{"End-to-end tests must pass on the final code: run `aitk e2e`."}
 }
 
 func rules(prof string, hasCheck bool) []string {

@@ -78,6 +78,10 @@
       "$ref": "https://raw.githubusercontent.com/innaka-tech/ai-toolkit/main/schemas/task.schema.json#/$defs/check",
       "description": "Latest check in this worktree; used when close creates an implicit lite task"
     },
+    "last_e2e": {
+      "$ref": "https://raw.githubusercontent.com/innaka-tech/ai-toolkit/main/schemas/task.schema.json#/$defs/check",
+      "description": "Latest end-to-end run in this worktree; used when close creates an implicit lite task"
+    },
     "last_task": {
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9-]{0,31}$",
