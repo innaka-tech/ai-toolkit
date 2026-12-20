@@ -110,3 +110,27 @@ func TestE2EFailuresStopTheAgent(t *testing.T) {
 		t.Fatalf("the second failing end-to-end run must tell the agent to stop: %s%s", r.stdout, r.stderr)
 	}
 }
+
+// The pre-push hook verifies the check only: the slow end-to-end suite stays a close gate.
+func TestPrePushDoesNotRunTheEndToEndTests(t *testing.T) {
+	dir := e2eRepo(t, "")
+	newStarted(t, dir, "Add payments table", "--ac", "migration applies")
+	write(t, dir, "db/001.sql", "create table payments(id int);\n")
+	write(t, dir, "ok.txt", "1")
+	mustOK(t, aitk(t, dir, "hook", "pre-push"))
+	if f := strings.TrimSpace(run(t, dir, "sh", "-c", "cat docs/ai/tasks/*.md")); strings.Contains(f, "e2e") {
+		t.Fatalf("pre-push must not run the end-to-end tests:\n%s", f)
+	}
+}
+
+// The next session's brief warns about a failing end-to-end streak, as it does for the check.
+func TestBriefWarnsAboutRepeatedEndToEndFailures(t *testing.T) {
+	dir := e2eRepo(t, "")
+	newStarted(t, dir, "Add payments table", "--ac", "migration applies")
+	write(t, dir, "db/001.sql", "create table payments(id int);\n")
+	expect(t, aitk(t, dir, "e2e"), 1, "E_E2E_FAILED")
+	expect(t, aitk(t, dir, "e2e"), 1, "E_E2E_FAILED")
+	if md := data(aitk(t, dir, "brief"))["markdown"].(string); !strings.Contains(md, "end-to-end tests have failed 2 times in a row") {
+		t.Fatalf("brief must warn about the failing end-to-end streak:\n%s", md)
+	}
+}

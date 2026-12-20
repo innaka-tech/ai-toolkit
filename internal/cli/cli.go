@@ -1446,7 +1446,7 @@ func (a *app) hookCmd() *cobra.Command {
 			if perr != nil || p.Config.Check.Cmd == "" || session.Load(p).Active() == "" {
 				return &result{human: "aitk pre-push: nothing to verify"}, nil
 			}
-			if _, err := ops.Check(p, false); err != nil {
+			if _, err := ops.CheckOnly(p, false); err != nil {
 				return nil, apperr.New("E_GATE", apperr.ExitGate, "aitk check (fix the failures), then push again", "pre-push: the check failed for the active task")
 			}
 			return &result{human: "aitk pre-push: check passed"}, nil

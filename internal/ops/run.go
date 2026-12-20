@@ -351,6 +351,10 @@ func (r *runner) one(c Candidate) (rt RunTask) {
 			rt.Note += "; the check failed repeatedly"
 			break
 		}
+		if t.Evidence != nil && t.Evidence.E2EFailures >= 2 {
+			rt.Note += "; the end-to-end tests failed repeatedly"
+			break
+		}
 	}
 	return r.handOver(t, rt)
 }

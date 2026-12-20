@@ -4,7 +4,7 @@ title: 'End-to-end tests as their own gate: [e2e] cmd and aitk e2e'
 status: in_review
 profile: standard
 created: "2026-12-20T13:27:02Z"
-updated: "2026-12-20T13:34:55Z"
+updated: "2026-12-20T13:38:55Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -18,25 +18,31 @@ review:
       findings: 5
       tree: 73add6f691bb829f2e7126038999b58f6c07a4761a11d69d7daa31a6caaeac8f
       independent: true
+    - "n": 2
+      by: claude-code
+      at: "2026-12-20T13:38:55Z"
+      findings: 2
+      tree: 03ece475d0cdb7a1947932c994ccbefb6736c106d03c184a524a288c6125d941
+      independent: true
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 56001
+    duration_ms: 58289
     summary: |-
-      …lkit/v2/internal/fsx	(cached)
+      …it/v2/internal/fsx	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/gitx	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	0.459s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.800s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.921s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.372s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.497s
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.512s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.575s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
@@ -53,8 +59,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-20T13:34:42Z"
-    tree: 73add6f691bb829f2e7126038999b58f6c07a4761a11d69d7daa31a6caaeac8f
+    at: "2026-12-20T13:38:55Z"
+    tree: 03ece475d0cdb7a1947932c994ccbefb6736c106d03c184a524a288c6125d941
 ---
 
 ## Objective

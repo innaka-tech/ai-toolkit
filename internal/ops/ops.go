@@ -476,8 +476,17 @@ func activeBase(p *project.Project) string {
 	return anchor
 }
 
-// Check runs check.cmd and records evidence on the active task (if any).
-func Check(p *project.Project, stream bool) (*CheckResult, error) {
+// Check runs check.cmd and records evidence on the active task (if any); when it passes and
+// the Definition of Done needs end-to-end tests, it runs them next.
+func Check(p *project.Project, stream bool) (*CheckResult, error) { return check(p, stream, true) }
+
+// CheckOnly runs check.cmd without the end-to-end follow-up (the pre-push hook: the slow suite
+// stays a close gate).
+func CheckOnly(p *project.Project, stream bool) (*CheckResult, error) {
+	return check(p, stream, false)
+}
+
+func check(p *project.Project, stream, e2e bool) (*CheckResult, error) {
 	cmd := p.Config.Check.Cmd
 	if cmd == "" {
 		return nil, apperr.New("E_CHECK_NOT_CONFIGURED", apperr.ExitGate, `add [check] cmd = "<command>" to aitk.toml`, "no check command configured")
@@ -539,10 +548,10 @@ func Check(p *project.Project, stream bool) (*CheckResult, error) {
 	// The end-to-end tests the Definition of Done needs run right after a passing check, so the
 	// agent never has to remember them; lighter work skips them. Without a task, a close makes
 	// an implicit lite task, which reuses this run.
-	need := p.Config.E2ERequired("lite")
+	need := e2e && p.Config.E2ERequired("lite")
 	if res.Task != "" {
 		t, err := task.Find(p, res.Task)
-		need = err == nil && p.Config.E2ERequired(taskProfile(p, t))
+		need = e2e && err == nil && p.Config.E2ERequired(taskProfile(p, t))
 	}
 	if need {
 		e, err := E2E(p, stream)

@@ -68,16 +68,17 @@ type ProjectInfo struct {
 	Context string `json:"context,omitempty"`
 }
 type TaskInfo struct {
-	ID       string           `json:"id"`
-	Title    string           `json:"title"`
-	Status   string           `json:"status"`
-	Profile  string           `json:"profile"`
-	File     string           `json:"file"`
-	Active   bool             `json:"active"`
-	Open     []task.Criterion `json:"open_criteria,omitempty"`
-	Criteria int              `json:"criteria"`
-	Check    *task.Check      `json:"last_check,omitempty"`
-	Failures int              `json:"consecutive_check_failures,omitempty"`
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Status      string           `json:"status"`
+	Profile     string           `json:"profile"`
+	File        string           `json:"file"`
+	Active      bool             `json:"active"`
+	Open        []task.Criterion `json:"open_criteria,omitempty"`
+	Criteria    int              `json:"criteria"`
+	Check       *task.Check      `json:"last_check,omitempty"`
+	Failures    int              `json:"consecutive_check_failures,omitempty"`
+	E2EFailures int              `json:"consecutive_e2e_failures,omitempty"`
 }
 type TaskRef struct {
 	ID     string `json:"id"`
@@ -129,7 +130,7 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 		}
 		if t.Evidence != nil {
 			ti.Check = t.Evidence.Check
-			ti.Failures = t.Evidence.CheckFailures
+			ti.Failures, ti.E2EFailures = t.Evidence.CheckFailures, t.Evidence.E2EFailures
 		}
 		b.Task = ti
 	} else {
@@ -392,6 +393,9 @@ func render(b *Brief) string {
 		}
 		if b.Task.Failures >= 2 {
 			fmt.Fprintf(&s, "⚠ The check has failed %d times in a row. Do not keep retrying: ask the user, or hand over with aitk close --status blocked.\n", b.Task.Failures)
+		}
+		if b.Task.E2EFailures >= 2 {
+			fmt.Fprintf(&s, "⚠ The end-to-end tests have failed %d times in a row. Do not keep retrying: ask the user, or hand over with aitk close --status blocked.\n", b.Task.E2EFailures)
 		}
 	case b.MissingActive != "" && len(b.Open) == 0:
 		fmt.Fprintf(&s, "The active task %s does not exist on this branch: run `aitk doctor --fix`, then `aitk task next`.\n", b.MissingActive)

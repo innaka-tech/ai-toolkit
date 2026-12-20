@@ -187,7 +187,7 @@ aitk restrains agents where prompts alone do not:
 
 | Guard | Behavior |
 |---|---|
-| Failing-check streak | `evidence.check_failures` counts consecutive failing checks (reset by a pass). From the second failure, `aitk check` and the brief tell the agent to stop and ask the user or hand over with `aitk close --status blocked`. |
+| Failing-check streak | `evidence.check_failures` counts consecutive failing checks (reset by a pass). From the second failure, `aitk check` and the brief tell the agent to stop and ask the user or hand over with `aitk close --status blocked`. `evidence.e2e_failures` does the same for end-to-end runs (`aitk e2e`, or the run a passing check starts). |
 | Credentials | Summaries, knowledge, criteria, notes, ADR titles, and switch notes are scanned with the pre-commit secret rules; a match is refused (`E_SECRET`, exit 3) before anything is written. |
 | Status shortcuts | `task update` cannot set `done`, `implemented`, or `in_review`; only `close` can, after the Definition of Done. |
 | Sensitive paths | A diff touching `risk.sensitive_paths` is strict even when the task pins a lower profile. |

@@ -9,7 +9,7 @@ aitk hooks uninstall
 
 - **pre-commit** blocks secrets in added lines and invalid aitk files. Mark a false positive with a trailing `aitk:allow-secret` comment.
 - **commit-msg** requires [Conventional Commits](https://www.conventionalcommits.org) and adds `AI-Task:` / `AI-Tool:` trailers while a task is active.
-- **pre-push** runs the check when a task is active.
+- **pre-push** runs the check when a task is active (not the end-to-end tests, which `aitk close` requires instead).
 
 In CI, where hooks cannot be skipped:
 
