@@ -21,6 +21,7 @@ Lalu cukup minta pekerjaannya ke agen ("tambahkan export CSV"). Agen membaca bri
 | Agen tidak lupa antar sesi | `aitk brief`: satu ringkasan terbatas (≤ 4k token) berisi task aktif, handoff terakhir, konvensi, dan knowledge yang relevan |
 | "Selesai" benar-benar selesai | `aitk close` menolak sampai check lolos di kode terakhir dan semua acceptance criteria terpenuhi |
 | Review sampai 0, baru pindah task | Task tertahan di `in_review` sampai satu review pass menemukan 0 temuan, dan agen tidak bisa memulai task lain sebelum yang aktif selesai (aktif secara default) |
+| E2E test untuk perubahan berisiko | `[e2e] cmd` di `aitk.toml` (misalnya `npx playwright test`): `aitk check` menjalankannya otomatis setelah check lolos, hanya untuk task yang membutuhkannya (strict secara default; `required = "standard"` atau `"all"`); close ditolak sampai e2e lolos di kode terakhir |
 | Perbaikan tidak merusak bagian lain | Bug fix wajib punya test regresi; `aitk impact` menunjukkan kode yang terdampak dan yang belum tercakup test |
 | Standar development yang sama di semua proyek | `aitk standards`: 14 standar bawaan, bisa ditimpa per proyek |
 | Peran SDLC seperti tim sungguhan | Persona PM, analyst, architect, DBA, UX, QA, security, DevOps, auditor, writer, dan team lead |
@@ -48,7 +49,7 @@ Lalu cukup minta pekerjaannya ke agen ("tambahkan export CSV"). Agen membaca bri
 |---|---|---|
 | `lite` | ≤ 3 file dan ≤ 100 baris | check lolos di kode terakhir, summary, knowledge; kriteria opsional, tapi yang ditulis wajib terpenuhi |
 | `standard` | default | + semua acceptance criteria terpenuhi, dan review sampai satu pass menemukan 0 (`[quality] review = "standard"`, aktif secara default; `strict` mengembalikan perilaku lama) |
-| `strict` | menyentuh `risk.sensitive_paths` (auth, migrasi, infra…) | + analisis risiko (STRIDE), checklist OWASP ASVS, audit keamanan lolos, dan dua review pass (yang terakhir tanpa temuan, salah satunya pass bersih dari tool yang tidak ikut mengerjakan task) |
+| `strict` | menyentuh `risk.sensitive_paths` (auth, migrasi, infra…) | + analisis risiko (STRIDE), checklist OWASP ASVS, audit keamanan lolos, e2e test lolos bila `[e2e] cmd` diisi, dan dua review pass (yang terakhir tanpa temuan, salah satunya pass bersih dari tool yang tidak ikut mengerjakan task) |
 
 **Review sampai 0, baru pindah task.** Agen mencatat `aitk review pass --findings N`, memperbaiki temuan, dan mengulang sampai satu pass menemukan 0; sebelum itu task tertahan di `in_review`. Selama task aktif belum selesai, `aitk task start` untuk task lain ditolak (`E_TASK_ACTIVE`): selesaikan, atau parkir dengan `aitk task block <id> --reason "…"`. Setelah tiga pass atau lebih, kalau pass terakhir masih menemukan masalah dan tidak lebih sedikit dari pass sebelumnya, brief menyuruh agen berhenti dan bertanya ke Anda.
 
@@ -205,7 +206,7 @@ aitk task next                                   # apa yang siap, sesuai urutan 
 aitk run --agent claude-code --commit --max-tasks 5
 ```
 
-`aitk run` mengerjakan task yang siap satu per satu dengan agen headless: `claude-code`, `codex`, `opencode`, `gemini-cli`, atau perintah apa pun (`--cmd`). aitk tidak menerima begitu saja klaim agen bahwa task selesai. aitk memulihkan apa yang tidak boleh diubah agen sendiri (penerimaan user, review, profil risiko, tag, kriteria), menjalankan check dan audit yang diwajibkan sendiri, lalu menerapkan Definition of Done. Pekerjaan yang butuh manusia menunggu; pekerjaan yang belum selesai diserahkan sebagai blocked dengan handoff (dan, dengan `--commit`, di-stash); run berhenti saat macet. Lihat [seberapa jauh verifikasinya](docs/how-to/autopilot.md#how-far-the-verification-goes).
+`aitk run` mengerjakan task yang siap satu per satu dengan agen headless: `claude-code`, `codex`, `opencode`, `gemini-cli`, atau perintah apa pun (`--cmd`). aitk tidak menerima begitu saja klaim agen bahwa task selesai. aitk memulihkan apa yang tidak boleh diubah agen sendiri (penerimaan user, review, profil risiko, tag, kriteria), menjalankan sendiri check serta audit dan e2e test yang diwajibkan, lalu menerapkan Definition of Done. Pekerjaan yang butuh manusia menunggu; pekerjaan yang belum selesai diserahkan sebagai blocked dengan handoff (dan, dengan `--commit`, di-stash); run berhenti saat macet. Lihat [seberapa jauh verifikasinya](docs/how-to/autopilot.md#how-far-the-verification-goes).
 
 Selama satu attempt, aitk menjaga `aitk.toml`, file task lain, field yang menentukan gate task itu sendiri (profil, reviewer, UAT, `base`), dan konfigurasi git yang dibaca perintah git aitk. Yang diubah agen dikembalikan dan disebut di catatan task. Commit dibuat tanpa hook repository, index dibangun ulang dari `HEAD`, dan isi setiap file state aitk dicek sebelum di-commit. Apa pun yang tidak bisa dipulihkan menghentikan run. `aitk run` bukan sandbox: jalankan agen yang tidak Anda percaya di container atau VM, dan review commit-nya seperti commit kontributor lain.
 

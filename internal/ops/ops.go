@@ -183,6 +183,7 @@ func Init(dir, name, check string, dryRun bool) (*InitResult, error) {
 		cfg += "\n# [check]\n# cmd = \"make test\"   # required for the Definition of Done to verify work\n"
 	}
 	cfg += "\n[risk]\n# Changes matching these globs make a task \"strict\" (risk analysis + independent review).\nsensitive_paths = []\n"
+	cfg += "\n# End-to-end tests, slower than the check: aitk check runs them after a passing check when the task's\n# profile needs them (required: strict by default | standard | all | off), and close waits for them.\n# [e2e]\n# cmd = \"npx playwright test\"\n"
 	cfg += "\n[quality]\n# Tasks of these profiles need review passes until one finds 0 before they are done:\n# standard (default) | strict | off (strict and off: only strict work, which always needs two passes, one clean (0 findings) by a different tool).\nreview = \"standard\"\n"
 	cfg += "\n# How agents work and talk here, applied in every aitk brief (docs/how-to/assistant.md).\n# [assistant]\n# character = \"full\"    # lite | full | ultra | off\n# talk = \"normal\"       # normal | lite | caveman\n# auto_persona = true   # the brief picks the personas the task needs\n"
 	state := map[string]any{"schema_version": 2, "project": map[string]any{"name": project.Slug(name, 62)}}
@@ -457,6 +458,8 @@ type CheckResult struct {
 	Task     string `json:"task,omitempty"`
 	TimedOut bool   `json:"timed_out,omitempty"`
 	Failures int    `json:"consecutive_failures,omitempty"`
+	// E2E is the end-to-end run a passing check starts when the active task's profile needs one.
+	E2E *E2EResult `json:"e2e,omitempty"`
 }
 
 // activeBase is the active task's recorded start commit, or without an active task the start
@@ -473,8 +476,17 @@ func activeBase(p *project.Project) string {
 	return anchor
 }
 
-// Check runs check.cmd and records evidence on the active task (if any).
-func Check(p *project.Project, stream bool) (*CheckResult, error) {
+// Check runs check.cmd and records evidence on the active task (if any); when it passes and
+// the Definition of Done needs end-to-end tests, it runs them next.
+func Check(p *project.Project, stream bool) (*CheckResult, error) { return check(p, stream, true) }
+
+// CheckOnly runs check.cmd without the end-to-end follow-up (the pre-push hook: the slow suite
+// stays a close gate).
+func CheckOnly(p *project.Project, stream bool) (*CheckResult, error) {
+	return check(p, stream, false)
+}
+
+func check(p *project.Project, stream, e2e bool) (*CheckResult, error) {
 	cmd := p.Config.Check.Cmd
 	if cmd == "" {
 		return nil, apperr.New("E_CHECK_NOT_CONFIGURED", apperr.ExitGate, `add [check] cmd = "<command>" to aitk.toml`, "no check command configured")
@@ -532,6 +544,19 @@ func Check(p *project.Project, stream bool) (*CheckResult, error) {
 				"%s (exit %d); this is failure %d in a row for %s, so stop retrying", msg, r.ExitCode, res.Failures, res.Task)
 		}
 		return res, apperr.New("E_CHECK_FAILED", apperr.ExitRuntime, "fix the failures, then run: aitk check", "%s (exit %d)", msg, r.ExitCode)
+	}
+	// The end-to-end tests the Definition of Done needs run right after a passing check, so the
+	// agent never has to remember them; lighter work skips them. Without a task, a close makes
+	// an implicit lite task, which reuses this run.
+	need := e2e && p.Config.E2ERequired("lite")
+	if res.Task != "" {
+		t, err := task.Find(p, res.Task)
+		need = e2e && err == nil && p.Config.E2ERequired(taskProfile(p, t))
+	}
+	if need {
+		e, err := E2E(p, stream)
+		res.E2E = e
+		return res, err
 	}
 	return res, nil
 }
@@ -611,9 +636,14 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 				Created: now, Updated: now, CreatedBy: Tool()}, Body: task.NewBody(in.Summary, nil)}
 			_, t.Base = windowStart(p) // the check it reuses was fingerprinted from there (activeBase)
 			implicit = true
+			t.Evidence = &task.Evidence{}
 			if s.LastCheck != nil {
 				c := *s.LastCheck
-				t.Evidence = &task.Evidence{Check: &c}
+				t.Evidence.Check = &c
+			}
+			if s.LastE2E != nil {
+				e := *s.LastE2E
+				t.Evidence.E2E = &e
 			}
 		}
 		// The diff decides; a pinned profile applies unless the diff touches sensitive paths,
@@ -808,6 +838,20 @@ func dod(p *project.Project, t *task.Task, prof string, in CloseInput) (string, 
 			return "", apperr.New("E_DOD_AUDIT", apperr.ExitGate, "fix what the scanners report, then run: aitk audit", "the last security audit found problems")
 		case a.Tree != tree && !profile.Fresh(p, a.Tree, t.Base):
 			return "", apperr.New("E_DOD_AUDIT", apperr.ExitGate, "aitk audit", "files changed after the last passing audit")
+		}
+	}
+	if p.Config.E2ERequired(prof) {
+		e := (*task.Check)(nil)
+		if t.Evidence != nil {
+			e = t.Evidence.E2E
+		}
+		switch {
+		case e == nil:
+			return "", apperr.New("E_DOD_E2E", apperr.ExitGate, "aitk e2e", "a %s task needs a passing end-to-end test run", prof)
+		case e.ExitCode != 0:
+			return "", apperr.New("E_DOD_E2E", apperr.ExitGate, "fix the failures, then run: aitk e2e", "the last end-to-end run failed (exit %d)", e.ExitCode)
+		case e.Tree != tree && !profile.Fresh(p, e.Tree, t.Base):
+			return "", apperr.New("E_DOD_E2E", apperr.ExitGate, "aitk e2e", "files changed after the last passing end-to-end run")
 		}
 	}
 	if !reviewSatisfied(p, t, prof) {

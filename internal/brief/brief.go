@@ -68,16 +68,17 @@ type ProjectInfo struct {
 	Context string `json:"context,omitempty"`
 }
 type TaskInfo struct {
-	ID       string           `json:"id"`
-	Title    string           `json:"title"`
-	Status   string           `json:"status"`
-	Profile  string           `json:"profile"`
-	File     string           `json:"file"`
-	Active   bool             `json:"active"`
-	Open     []task.Criterion `json:"open_criteria,omitempty"`
-	Criteria int              `json:"criteria"`
-	Check    *task.Check      `json:"last_check,omitempty"`
-	Failures int              `json:"consecutive_check_failures,omitempty"`
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Status      string           `json:"status"`
+	Profile     string           `json:"profile"`
+	File        string           `json:"file"`
+	Active      bool             `json:"active"`
+	Open        []task.Criterion `json:"open_criteria,omitempty"`
+	Criteria    int              `json:"criteria"`
+	Check       *task.Check      `json:"last_check,omitempty"`
+	Failures    int              `json:"consecutive_check_failures,omitempty"`
+	E2EFailures int              `json:"consecutive_e2e_failures,omitempty"`
 }
 type TaskRef struct {
 	ID     string `json:"id"`
@@ -129,7 +130,7 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 		}
 		if t.Evidence != nil {
 			ti.Check = t.Evidence.Check
-			ti.Failures = t.Evidence.CheckFailures
+			ti.Failures, ti.E2EFailures = t.Evidence.CheckFailures, t.Evidence.E2EFailures
 		}
 		b.Task = ti
 	} else {
@@ -220,7 +221,8 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 	if t != nil && !t.ProfilePinned && len(b.Changed) == 0 && rank(t.Profile) > rank(ruleProf) {
 		ruleProf = t.Profile
 	}
-	extra := append(reviewRules(p.Config, t, ruleProf), characterRules(p.Config)...)
+	extra := append(e2eRules(p.Config, ruleProf), reviewRules(p.Config, t, ruleProf)...)
+	extra = append(extra, characterRules(p.Config)...)
 	b.Rules = append(b.Rules[:len(b.Rules)-1], append(extra, b.Rules[len(b.Rules)-1])...)
 	if p.Config.AutoPersona() {
 		b.Personas, b.Standards = pickPersonas(p, t, b.Profile, b.Changed)
@@ -304,6 +306,17 @@ func firstLines(s string, n int) string {
 	return strings.TrimSpace(strings.Join(ls, "\n"))
 }
 
+// e2eRules says how the end-to-end tests the profile needs get run.
+func e2eRules(c project.Config, prof string) []string {
+	switch {
+	case !c.E2ERequired(prof):
+		return nil
+	case c.Check.Cmd != "":
+		return []string{"End-to-end tests must pass on the final code: `aitk check` runs them after a passing check (or run `aitk e2e`)."}
+	}
+	return []string{"End-to-end tests must pass on the final code: run `aitk e2e`."}
+}
+
 func rules(prof string, hasCheck bool) []string {
 	r := []string{"Finish with: aitk close --summary \"…\" --knowledge \"…|none\"."}
 	if hasCheck {
@@ -380,6 +393,9 @@ func render(b *Brief) string {
 		}
 		if b.Task.Failures >= 2 {
 			fmt.Fprintf(&s, "⚠ The check has failed %d times in a row. Do not keep retrying: ask the user, or hand over with aitk close --status blocked.\n", b.Task.Failures)
+		}
+		if b.Task.E2EFailures >= 2 {
+			fmt.Fprintf(&s, "⚠ The end-to-end tests have failed %d times in a row. Do not keep retrying: ask the user, or hand over with aitk close --status blocked.\n", b.Task.E2EFailures)
 		}
 	case b.MissingActive != "" && len(b.Open) == 0:
 		fmt.Fprintf(&s, "The active task %s does not exist on this branch: run `aitk doctor --fix`, then `aitk task next`.\n", b.MissingActive)

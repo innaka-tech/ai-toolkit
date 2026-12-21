@@ -351,6 +351,10 @@ func (r *runner) one(c Candidate) (rt RunTask) {
 			rt.Note += "; the check failed repeatedly"
 			break
 		}
+		if t.Evidence != nil && t.Evidence.E2EFailures >= 2 {
+			rt.Note += "; the end-to-end tests failed repeatedly"
+			break
+		}
 	}
 	return r.handOver(t, rt)
 }
@@ -390,11 +394,13 @@ func (r *runner) unsaved(t *task.Task, rt RunTask) RunTask {
 }
 
 // protected holds the fields an agent must not be able to grant itself: a person's acceptance,
-// review passes (which count only from other tools), audit results, and regression evidence.
+// review passes (which count only from other tools), audit and end-to-end results, and
+// regression evidence.
 type protected struct {
 	uat        *task.UAT
 	review     *task.Review
 	audit      *task.Audit
+	e2e        *task.Check
 	regression []string
 	// What decides which gates apply: an agent must not lower its own bar.
 	profile   string
@@ -432,6 +438,10 @@ func protectedOf(t *task.Task) protected {
 		if e.Audit != nil {
 			a := *e.Audit
 			s.audit = &a
+		}
+		if e.E2E != nil {
+			c := *e.E2E
+			s.e2e = &c
 		}
 		s.regression = append([]string(nil), e.RegressionTests...)
 	}
@@ -924,7 +934,7 @@ func restoreProtected(t *task.Task, s protected) {
 	if t.Evidence == nil {
 		t.Evidence = &task.Evidence{}
 	}
-	t.Evidence.UAT, t.Evidence.Audit, t.Evidence.RegressionTests = s.uat, s.audit, s.regression
+	t.Evidence.UAT, t.Evidence.Audit, t.Evidence.E2E, t.Evidence.RegressionTests = s.uat, s.audit, s.e2e, s.regression
 }
 
 // decide re-derives the outcome of a task the agent reports as done or in_review, from what aitk
@@ -973,6 +983,16 @@ func (r *runner) decide(t *task.Task, snap protected, since string) (target, why
 		t.Evidence.Audit = a
 		if !a.Passed {
 			return "", "the security audit fails when aitk runs it"
+		}
+	}
+	if p.Config.E2ERequired(prof) {
+		c, timedOut := runE2E(p, tree, false)
+		t.Evidence.E2E = c
+		if c.ExitCode != 0 {
+			if timedOut {
+				return "", "the end-to-end tests time out when aitk runs them (after " + p.Config.E2ETimeout() + ")"
+			}
+			return "", fmt.Sprintf("the end-to-end tests fail when aitk runs them (exit %d)", c.ExitCode)
 		}
 	}
 	// Only passes appended during this attempt are kept, attributed to the agent whatever the

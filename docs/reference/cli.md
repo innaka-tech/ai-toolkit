@@ -165,6 +165,14 @@ aitk doctor [flags]
       --fix   repair generated files, the AGENTS.md block, and an overfull inbox
 ```
 
+## `aitk e2e`
+
+Run the project's end-to-end tests ([e2e] cmd) and record evidence on the active task
+
+```
+aitk e2e
+```
+
 ## `aitk goal`
 
 Goals: the outcomes tasks deliver toward (aitk task new --goal G-1)

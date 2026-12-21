@@ -37,6 +37,35 @@
         }
       }
     },
+    "e2e": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cmd"
+      ],
+      "properties": {
+        "cmd": {
+          "type": "string",
+          "minLength": 1,
+          "description": "End-to-end test command (e.g. npx playwright test), run by aitk e2e"
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^\\d+(s|m|h)$",
+          "default": "30m"
+        },
+        "required": {
+          "enum": [
+            "off",
+            "strict",
+            "standard",
+            "all"
+          ],
+          "default": "strict",
+          "description": "Profiles whose Definition of Done requires a passing aitk e2e"
+        }
+      }
+    },
     "risk": {
       "type": "object",
       "additionalProperties": false,

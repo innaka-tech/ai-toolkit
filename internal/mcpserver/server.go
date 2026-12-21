@@ -122,6 +122,8 @@ func New(root, version string, exec Exec) *mcp.Server {
 	add(s, h, "task_show", "Show one task with its criteria.", func(in idIn) []string { return []string{"task", "show", "--", in.ID} })
 	add(s, h, "check", "Run the project's check command; records evidence on the active task. Must pass before close.",
 		func(struct{}) []string { return []string{"check"} })
+	add(s, h, "e2e", "Run the project's end-to-end tests ([e2e] cmd); records evidence on the active task. Required before close for strict tasks by default; check runs it automatically when the task needs it.",
+		func(struct{}) []string { return []string{"e2e"} })
 	add(s, h, "close", "Finish the session. Applies the Definition of Done; on rejection the error says exactly what to do.",
 		func(in closeIn) []string {
 			a := []string{"close", "--summary", in.Summary, "--knowledge", in.Knowledge}
@@ -405,14 +407,15 @@ func hasID(b []byte) bool {
 	return ok && string(bytes.TrimSpace(id)) != "null"
 }
 
-// settle waits, at end of input, until every request read has been answered (at most 15
-// minutes, longer than the default check timeout), so a client that writes its requests and
-// closes stdin still gets every answer.
+// settle waits, at end of input, until every request read has been answered (at most 45
+// minutes, longer than the default check timeout plus the default end-to-end timeout that a
+// passing check can run next), so a client that writes its requests and closes stdin still
+// gets every answer.
 func settle(w io.Writer) {
 	if w != io.Writer(out) {
 		return // only the real stdio transport has an SDK answering behind it
 	}
-	deadline := time.Now().Add(15 * time.Minute)
+	deadline := time.Now().Add(45 * time.Minute)
 	for inflight.Load() > 0 && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}

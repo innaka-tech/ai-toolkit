@@ -129,6 +129,7 @@ The profile is computed from the diff between the merge base with `default_branc
 | Risk section filled (no placeholder text) | | | ✔ |
 | OWASP ASVS 4.0.3 checklist present and every item verified or marked N/A (`security.asvs_level` ≥ 1, default 1) | | | ✔ |
 | Security audit passed on the current tree (`security.audit`: `strict` by default, `all`, or `off`) | `all` | `all` | ✔ |
+| `e2e.cmd` configured → latest end-to-end run passed on the current tree (`e2e.required`: `strict` by default, `standard`, `all`, or `off`; `aitk check` runs it after a passing check when the task needs it, and `aitk run` reruns it itself) | `all` | `standard`, `all` | ✔ |
 | ≥ 1 review pass and the last with 0 findings, by any tool (`quality.review`: `standard` by default; `strict` or `off` limit it to strict work) | | `standard` | — (see next row) for `done`; otherwise `in_review` |
 | ≥ 2 review passes, last with 0 findings, ≥ 1 clean (0 findings) pass by a tool that did not work on the task | | | ✔ for `done`; otherwise `in_review` |
 | A person accepted the task (`aitk uat accept`) when `uat.required` covers the profile (`none` by default; `strict`, `standard`, `all`) | as configured | as configured | as configured — otherwise `in_review` |
@@ -186,7 +187,7 @@ aitk restrains agents where prompts alone do not:
 
 | Guard | Behavior |
 |---|---|
-| Failing-check streak | `evidence.check_failures` counts consecutive failing checks (reset by a pass). From the second failure, `aitk check` and the brief tell the agent to stop and ask the user or hand over with `aitk close --status blocked`. |
+| Failing-check streak | `evidence.check_failures` counts consecutive failing checks (reset by a pass). From the second failure, `aitk check` and the brief tell the agent to stop and ask the user or hand over with `aitk close --status blocked`. `evidence.e2e_failures` does the same for end-to-end runs (`aitk e2e`, or the run a passing check starts). |
 | Credentials | Summaries, knowledge, criteria, notes, ADR titles, and switch notes are scanned with the pre-commit secret rules; a match is refused (`E_SECRET`, exit 3) before anything is written. |
 | Status shortcuts | `task update` cannot set `done`, `implemented`, or `in_review`; only `close` can, after the Definition of Done. |
 | Sensitive paths | A diff touching `risk.sensitive_paths` is strict even when the task pins a lower profile. |

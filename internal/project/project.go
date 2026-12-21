@@ -21,6 +21,7 @@ import (
 type Config struct {
 	Project   ProjectCfg   `toml:"project,omitempty" json:"project,omitempty"`
 	Check     CheckCfg     `toml:"check,omitempty" json:"check,omitempty"`
+	E2E       E2ECfg       `toml:"e2e,omitempty" json:"e2e,omitempty"`
 	Risk      RiskCfg      `toml:"risk,omitempty" json:"risk,omitempty"`
 	Brief     BriefCfg     `toml:"brief,omitempty" json:"brief,omitempty"`
 	Knowledge KnowledgeCfg `toml:"knowledge,omitempty" json:"knowledge,omitempty"`
@@ -180,6 +181,30 @@ func (c Config) AuditRequired(profile string) bool {
 	return profile == "strict"
 }
 
+// E2ERequired reports whether the Definition of Done for this profile needs a passing end-to-end
+// test run: never without an e2e command; by default for strict work only.
+func (c Config) E2ERequired(profile string) bool {
+	if c.E2E.Cmd == "" {
+		return false
+	}
+	switch c.E2E.Required {
+	case "off":
+		return false
+	case "all":
+		return true
+	case "standard":
+		return profile == "standard" || profile == "strict"
+	}
+	return profile == "strict"
+}
+
+func (c Config) E2ETimeout() string {
+	if c.E2E.Timeout != "" {
+		return c.E2E.Timeout
+	}
+	return "30m"
+}
+
 func (c Config) TagPrefix() string {
 	if c.Release.TagPrefix != "" {
 		return c.Release.TagPrefix
@@ -206,6 +231,14 @@ type ProjectCfg struct {
 type CheckCfg struct {
 	Cmd     string `toml:"cmd,omitempty" json:"cmd,omitempty"`
 	Timeout string `toml:"timeout,omitempty" json:"timeout,omitempty"`
+}
+
+// E2ECfg is the project's end-to-end test command: slower than the check, so it runs only for
+// the profiles named in Required.
+type E2ECfg struct {
+	Cmd      string `toml:"cmd,omitempty" json:"cmd,omitempty"`
+	Timeout  string `toml:"timeout,omitempty" json:"timeout,omitempty"`
+	Required string `toml:"required,omitempty" json:"required,omitempty"`
 }
 type RiskCfg struct {
 	SensitivePaths []string `toml:"sensitive_paths,omitempty" json:"sensitive_paths,omitempty"`

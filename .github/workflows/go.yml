@@ -26,7 +26,9 @@ jobs:
       - name: vet
         run: go vet ./...
       - name: test
-        run: go test -race -short -count=1 ./...
+        # internal/cli takes 6-7 minutes under -race on Windows runners (fsync-heavy); the
+        # default 10m package timeout left too little room and timed out on a slow disk.
+        run: go test -race -short -count=1 -timeout 20m ./...
       - name: property test (1000 random operations)
         if: runner.os == 'Linux'
         run: go test -count=1 -run TestRandomOperationsNeverCorruptState -timeout 20m ./internal/cli/

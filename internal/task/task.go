@@ -96,9 +96,11 @@ type Acceptance struct {
 // Evidence is written by check and close.
 type Evidence struct {
 	Check         *Check      `yaml:"check,omitempty" json:"check,omitempty"`
+	E2E           *Check      `yaml:"e2e,omitempty" json:"e2e,omitempty"`
 	Commits       []string    `yaml:"commits,omitempty" json:"commits,omitempty"`
 	Acceptance    *Acceptance `yaml:"acceptance,omitempty" json:"acceptance,omitempty"`
 	CheckFailures int         `yaml:"check_failures,omitempty" json:"check_failures,omitempty"`
+	E2EFailures   int         `yaml:"e2e_failures,omitempty" json:"e2e_failures,omitempty"`
 	UAT           *UAT        `yaml:"uat,omitempty" json:"uat,omitempty"`
 	Audit         *Audit      `yaml:"audit,omitempty" json:"audit,omitempty"`
 	// RegressionTests: test files changed with a bug fix, recorded when the gate first passes.
