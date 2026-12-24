@@ -141,16 +141,33 @@ func usableDir(dir, root string) (string, error) {
 	if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
 		return "", apperr.New("E_BRAIN_DIR", apperr.ExitGate, fix, "the vault folder is not a directory: %s", dir)
 	}
-	if root != "" {
-		r, err := filepath.EvalSymlinks(root)
+	for _, wt := range worktrees(root) {
+		r, err := filepath.EvalSymlinks(wt)
 		if err != nil {
-			r = root
+			r = wt
 		}
 		if within(resolved, r) {
 			return "", apperr.New("E_BRAIN_DIR", apperr.ExitGate, fix, "the vault folder %s is inside the repository; aitk would change the tree it verifies", dir)
 		}
 	}
 	return resolved, nil
+}
+
+// worktrees lists the repository's working trees: this one and every other (the main checkout,
+// and aitk's task worktrees), so no vault sits inside any of them.
+func worktrees(root string) []string {
+	if root == "" {
+		return nil
+	}
+	out := []string{root}
+	if list, err := gitx.Run(root, "worktree", "list", "--porcelain"); err == nil {
+		for _, l := range strings.Split(list, "\n") {
+			if wt, ok := strings.CutPrefix(strings.TrimSpace(l), "worktree "); ok && wt != "" {
+				out = append(out, filepath.FromSlash(wt))
+			}
+		}
+	}
+	return out
 }
 
 // Validate checks a folder before it is connected.

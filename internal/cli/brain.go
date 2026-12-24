@@ -31,12 +31,9 @@ func (a *app) brainCmd() *cobra.Command {
 			root = p.Root
 		}
 		arg := strings.TrimSpace(args[0])
-		dir, err := filepath.Abs(arg)
-		if strings.HasPrefix(arg, "~") {
-			dir, err = arg, nil
-		}
-		if err != nil {
-			return nil, err
+		dir := arg // "~" is expanded later; a relative folder is read from -C, like other paths
+		if !strings.HasPrefix(arg, "~") && !filepath.IsAbs(arg) {
+			dir = filepath.Join(a.cwd(), arg)
 		}
 		resolved, err := brain.Validate(dir, root)
 		if err != nil {

@@ -179,7 +179,11 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 			continue
 		}
 		if !onDefault {
-			res.Kept += len(olds)
+			for _, o := range olds {
+				if o.status != "archived" {
+					res.Kept++
+				}
+			}
 			continue
 		}
 		for _, old := range olds {

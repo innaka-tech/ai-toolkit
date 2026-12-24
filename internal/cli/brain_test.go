@@ -694,3 +694,26 @@ func TestBrainANewIDNeverReplacesAnEditedNote(t *testing.T) {
 		t.Fatal("a note a person edited must never be replaced")
 	}
 }
+
+func TestBrainRefusesAVaultInsideAnyWorktree(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	os.MkdirAll(filepath.Join(dir, "notes"), 0o755)
+	wt := filepath.Join(t.TempDir(), "feat")
+	run(t, dir, "git", "worktree", "add", "-q", "-b", "feat", wt)
+	expect(t, aitk(t, wt, "brain", "connect", filepath.Join(dir, "notes")), 3, "E_BRAIN_DIR")
+	t.Setenv("AITK_BRAIN_DIR", filepath.Join(dir, "notes"))
+	expect(t, aitk(t, wt, "brain", "sync"), 3, "E_BRAIN_DIR")
+}
+
+func TestBrainConnectResolvesRelativeToDashC(t *testing.T) {
+	brainRepo(t, true, "") // a person's config in a temporary place
+	base := t.TempDir()
+	os.MkdirAll(filepath.Join(base, "vault"), 0o755)
+	elsewhere := t.TempDir()
+	r := aitk(t, elsewhere, "-C", base, "brain", "connect", "vault")
+	mustOK(t, r)
+	want, _ := filepath.EvalSymlinks(filepath.Join(base, "vault"))
+	if got := r.env["data"].(map[string]any)["dir"]; got != want {
+		t.Fatalf("a relative vault folder is read from -C, not from where aitk was started: %s", r.stdout)
+	}
+}
