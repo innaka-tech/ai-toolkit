@@ -717,3 +717,44 @@ func TestBrainConnectResolvesRelativeToDashC(t *testing.T) {
 		t.Fatalf("a relative vault folder is read from -C, not from where aitk was started: %s", r.stdout)
 	}
 }
+
+func TestBrainNeverWritesThroughALinkInItsFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: Use pg\n\nText.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	r := aitk(t, dir, "brain", "status")
+	folder := filepath.Join(v, "aitk", "Projects")
+	entries, _ := os.ReadDir(folder)
+	proj := filepath.Join(folder, entries[0].Name())
+	os.RemoveAll(filepath.Join(proj, "Decisions"))
+	os.MkdirAll(filepath.Join(v, "Personal"), 0o755)
+	if err := os.Symlink(filepath.Join(v, "Personal"), filepath.Join(proj, "Decisions")); err != nil {
+		t.Skip(err)
+	}
+	r = aitk(t, dir, "brain", "sync")
+	if r.code == 0 {
+		t.Fatalf("a link inside the project folder must be refused: %s", r.stdout)
+	}
+	if e, _ := os.ReadDir(filepath.Join(v, "Personal")); len(e) != 0 {
+		t.Fatalf("nothing may be written through the link: %v", e)
+	}
+}
+
+func TestBriefNeverRecallsASecretInAFolderName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fine on Windows too, but keep the token out of Windows paths")
+	}
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v, "--recall-folder", "Runbooks"))
+	key := "ghp_" + strings.Repeat("A1b2", 9)
+	write(t, v, "Runbooks/"+key+"/x.md", "# Ledger posting immutable\n\nLedger posting rows are immutable.\n")
+	if r := aitk(t, dir, "brain", "recall", "ledger posting immutable"); strings.Contains(r.stdout, key) {
+		t.Fatalf("a secret in a folder name must never be recalled: %s", r.stdout)
+	}
+}

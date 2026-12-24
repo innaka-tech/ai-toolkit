@@ -108,7 +108,7 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 	}
 	keep = append(keep, indexNote(v, keep))
 	root := v.ProjectDir()
-	if err := insideVault(v, root); err != nil {
+	if err := noLinks(v, root); err != nil {
 		return nil, err
 	}
 	existing, err := scan(v, root)
@@ -125,7 +125,7 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 		if !within(path, root) {
 			return nil, fmt.Errorf("refusing to write %s: it leads outside %s", n.Rel, root)
 		}
-		if err := insideVault(v, filepath.Dir(path)); err != nil {
+		if err := noLinks(v, filepath.Dir(path)); err != nil {
 			return nil, err
 		}
 		cur, err := os.ReadFile(path)
@@ -224,7 +224,7 @@ func elsewhere(v *Vault, root string) []string {
 			if d.IsDir() || !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
 				return nil
 			}
-			if b, err := os.ReadFile(path); err == nil {
+			if b, err := readCapped(path); err == nil {
 				if f, ok := parseFront(normalize(string(b))); ok && f.Schema == Schema && v.ours(f.Repo) && clean(v, string(b), f.ID) {
 					found = true
 				}
@@ -294,6 +294,39 @@ func insideVault(v *Vault, dir string) error {
 	resolved, err := filepath.EvalSymlinks(probe)
 	if err != nil || !within(resolved, v.Dir) {
 		return fmt.Errorf("refusing to write %s: it leads outside the vault %s", dir, v.Dir)
+	}
+	return nil
+}
+
+// noLinks keeps every write inside aitk's own folders: the folder must be inside the vault, and
+// no part of it below <vault>/aitk may be a link (a link would send notes elsewhere, where the
+// scan never sees them again to move or archive them).
+func noLinks(v *Vault, dir string) error {
+	if err := insideVault(v, dir); err != nil {
+		return err
+	}
+	base := filepath.Join(v.Dir, "aitk")
+	rel, err := filepath.Rel(base, dir)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return fmt.Errorf("refusing to write %s: it is not below %s", dir, base)
+	}
+	cur := base
+	parts := []string{"."}
+	if rel != "." {
+		parts = append(parts, strings.Split(rel, string(filepath.Separator))...)
+	}
+	for _, part := range parts {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if os.IsNotExist(err) {
+			return nil // created below as a real folder
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
+			return fmt.Errorf("refusing to write through %s: it is a link or not a folder; make it a plain folder", cur)
+		}
 	}
 	return nil
 }

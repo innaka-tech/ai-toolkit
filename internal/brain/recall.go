@@ -90,7 +90,7 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 				return nil
 			}
 			text := normalize(string(b))
-			for i, l := range strings.Split(d.Name()+"\n"+text, "\n") {
+			for i, l := range strings.Split(rel(v.Dir, path)+"\n"+text, "\n") {
 				if len(secrets.ScanLine(path, i+1, l)) > 0 {
 					return nil // never carry a secret from the vault into an agent's context
 				}

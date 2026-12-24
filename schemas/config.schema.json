@@ -389,7 +389,7 @@
         "id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,39}$",
-          "description": "This repository's identity in the vault; default: its first commit. Set it when repositories share history (copies of one starter) and the same project name"
+          "description": "This repository's identity in the vault; default: its first commit. Set it in each repository that shares history with another (copies of one starter), whatever their names, and in shallow clones"
         }
       }
     }
