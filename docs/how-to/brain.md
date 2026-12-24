@@ -38,7 +38,7 @@ The vault must be a folder on this machine (a sync app, a git clone of the vault
 | `Blockers/` | tasks with status blocked | a task is blocked; archived when it moves on |
 | `<project>.md` | every note above | always: the project's index, with links |
 
-Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the same project name never share a folder: each note records the repository it came from (`aitk_repo`, its first commit, the same in every clone), and the second repository uses `<project>-<id>`. Each note starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `aitk_repo`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
+Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the same project name never share a folder: each note records the repository it came from (`aitk_repo`: a hash of its `origin` remote, else its first commit, the same in every clone), and the second repository uses `<project>-<id>`. Each note starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `aitk_repo`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
 
 ## What stays safe
 

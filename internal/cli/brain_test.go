@@ -308,17 +308,18 @@ func TestBrainStaysInsideItsProjectFolder(t *testing.T) {
 
 func TestBrainSameNameProjectsDoNotClash(t *testing.T) {
 	v := vault(t)
-	mk := func(adrTitle string) string {
+	mk := func(adrTitle, remote string) string {
 		d := brainRepo(t, true, "")
+		run(t, d, "git", "remote", "add", "origin", remote)
 		write(t, d, "aitk.toml", strings.Replace(read(t, d, "aitk.toml"), "[project]\nname = ", "[project]\nname = \"api\"\n# was ", 1))
 		write(t, d, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: "+adrTitle+"\n\n"+adrTitle+" text.\n")
 		return d
 	}
-	a := mk("Alpha choice")
+	a := mk("Alpha choice", "https://example.com/alpha/api.git")
 	cfg := os.Getenv("XDG_CONFIG_HOME")
 	mustOK(t, aitk(t, a, "brain", "connect", v))
 	mustOK(t, aitk(t, a, "brain", "sync"))
-	b := mk("Beta choice")
+	b := mk("Beta choice", "git@example.com:beta/api.git")
 	t.Setenv("XDG_CONFIG_HOME", cfg)
 	mustOK(t, aitk(t, b, "brain", "sync"))
 	all := notes(t, filepath.Join(v, "aitk", "Projects"))

@@ -90,10 +90,8 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 			case manualFrom == "" && !aitkNote:
 				return nil // only aitk's notes below aitk/Projects/
 			case aitkNote:
-				own := f.Project == v.Project
-				if f.Repo != "" && v.Repo != "" {
-					own = f.Repo == v.Repo
-				}
+				// This project's own notes: its folder, written from this repository.
+				own := f.Project == v.Project && (f.Repo == v.Repo || f.Repo == "" || v.Repo == "")
 				if own || f.Visibility != v.Visibility || f.Status != "active" || f.Type == Sessions || f.Type == Index {
 					return nil
 				}

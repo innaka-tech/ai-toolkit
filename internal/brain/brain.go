@@ -6,6 +6,8 @@
 package brain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -159,10 +161,14 @@ func within(path, base string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-// repoID is the repository's first commit (the oldest root, if several), the same in every clone
-// and worktree, so two repositories with the same name never share a folder. Empty before the
-// first commit.
+// repoID identifies the repository the same way in every clone and worktree, so two repositories
+// with the same name never share a folder: its origin remote (normalised, so https and ssh URLs
+// agree), else its first commit (the oldest root, if several). Empty before the first commit.
 func repoID(root string) string {
+	if url, err := gitx.Run(root, "remote", "get-url", "origin"); err == nil && strings.TrimSpace(url) != "" {
+		sum := sha256.Sum256([]byte(normalizeRemote(url)))
+		return hex.EncodeToString(sum[:])[:12]
+	}
 	out, err := gitx.Run(root, "rev-list", "--max-parents=0", "HEAD")
 	if err != nil {
 		return ""
@@ -176,6 +182,21 @@ func repoID(root string) string {
 		return roots[0][:12]
 	}
 	return roots[0]
+}
+
+// normalizeRemote turns https://github.com/Org/Repo.git and git@github.com:org/repo into
+// github.com/org/repo.
+func normalizeRemote(url string) string {
+	u := strings.ToLower(strings.TrimSpace(url))
+	if i := strings.Index(u, "://"); i >= 0 {
+		u = u[i+3:]
+	} else if host, path, ok := strings.Cut(u, ":"); ok && !strings.Contains(host, "/") {
+		u = host + "/" + path // scp-like: git@host:path
+	}
+	if at := strings.LastIndex(strings.SplitN(u, "/", 2)[0], "@"); at >= 0 {
+		u = u[at+1:]
+	}
+	return strings.TrimSuffix(strings.TrimRight(u, "/"), ".git")
 }
 
 // folderFor keeps the project's name as its folder, unless that folder's index belongs to another
