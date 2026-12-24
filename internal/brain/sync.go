@@ -124,10 +124,10 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 		}
 		cur, err := os.ReadFile(path)
 		switch {
-		case err == nil && string(cur) == text:
+		case err == nil && normalize(string(cur)) == text:
 			res.Unchanged++
 			continue
-		case err == nil && !clean(string(cur), n.ID):
+		case err == nil && !clean(string(cur), n.ID, v.Repo):
 			res.Conflicts = append(res.Conflicts, n.Rel) // a person's file or edit: leave it
 			continue
 		case err != nil && !os.IsNotExist(err):
@@ -236,8 +236,10 @@ func collect(p *project.Project, v *Vault) []*note {
 	// Lessons: filed knowledge, and knowledge recorded at close that still waits in the inbox
 	// (close writes its task and no source). Entries a person added or typed by hand stay out
 	// until compact files them.
+	lessons := map[string]*note{}
 	for _, e := range knowledge.LoadAll(p) {
-		if strings.HasSuffix(e.File, "/_inbox.md") && (e.Source != "" || e.Task == "") {
+		inInbox := strings.HasSuffix(e.File, "/_inbox.md")
+		if inInbox && (e.Source != "" || e.Task == "") {
 			continue
 		}
 		sum := sha256.Sum256([]byte(knowledge.Normalize(e.Text)))
@@ -248,6 +250,19 @@ func collect(p *project.Project, v *Vault) []*note {
 		n.Tags = tags(v.Project, Lesson, append([]string{e.Topic}, e.Tags...)...)
 		n.Raw = strings.Join(e.Tags, " ")
 		n.Rel = "Lessons/" + slugOr(title, "lesson") + "-" + id[:6] + ".md"
+		// The same finding twice (two topics, or filed and recorded again at close): one note, from
+		// the filed entry (the first topic file by name), with every tag.
+		if prev, ok := lessons[id]; ok {
+			n.Tags = tags(v.Project, Lesson, append(prev.Tags, n.Tags...)...)
+			n.Raw = strings.TrimSpace(prev.Raw + " " + n.Raw)
+			if inInbox || (!strings.HasSuffix(prev.Source, "/_inbox.md") && prev.Source < n.Source) {
+				prev.Tags, prev.Raw = n.Tags, n.Raw
+				continue
+			}
+			*prev = *n
+			continue
+		}
+		lessons[id] = n
 		out = append(out, n)
 	}
 	// Decisions: ADRs that were decided (accepted, rejected, deprecated, superseded).
@@ -519,10 +534,10 @@ func inFront(text string, change func(string) string) string {
 func normalize(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
 
 // clean reports whether a file is a note aitk wrote for id and nobody changed since.
-func clean(text, id string) bool {
+func clean(text, id, repo string) bool {
 	text = normalize(text)
 	f, ok := parseFront(text)
-	if !ok || f.Schema != Schema || f.ID != id || f.Hash == "" {
+	if !ok || f.Schema != Schema || f.ID != id || f.Repo != repo || f.Hash == "" {
 		return false
 	}
 	return rehash(text) == text
@@ -574,7 +589,7 @@ func scan(v *Vault, root string) (existingSet, error) {
 		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) || f.Repo != v.Repo {
 			return nil // a person's file, or a note of another repository: never ours to change
 		}
-		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, clean: clean(string(b), f.ID)})
+		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, clean: clean(string(b), f.ID, v.Repo)})
 		return nil
 	})
 	return set, err

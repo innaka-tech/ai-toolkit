@@ -5,11 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"unicode"
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/doc"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/secrets"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/textx"
 )
 
@@ -59,7 +61,7 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 				if path != root && strings.HasPrefix(d.Name(), ".") {
 					return filepath.SkipDir
 				}
-				if manualFrom != "" && path == filepath.Join(v.Dir, "aitk") {
+				if manualFrom != "" && strings.EqualFold(path, filepath.Join(v.Dir, "aitk")) {
 					return filepath.SkipDir // aitk's notes are searched with their own rules
 				}
 				return nil
@@ -67,10 +69,14 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 			if seen++; seen > maxFiles { // every entry counts, so no tree is walked without end
 				return filepath.SkipAll
 			}
-			if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") || done[path] {
+			key := path
+			if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+				key = strings.ToLower(path) // case-insensitive file systems: one note, one result
+			}
+			if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") || done[key] {
 				return nil // a link is never followed out of the vault; a note is shown once
 			}
-			done[path] = true
+			done[key] = true
 			if info, err := d.Info(); err != nil || info.Size() > maxFileSize {
 				return nil
 			}
@@ -79,6 +85,11 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 				return nil
 			}
 			text := normalize(string(b))
+			for i, l := range strings.Split(text, "\n") {
+				if len(secrets.ScanLine(path, i+1, l)) > 0 {
+					return nil // never carry a secret from the vault into an agent's context
+				}
+			}
 			r := Recalled{Path: rel(v.Dir, path)}
 			_, body, hasFront := doc.Split(text)
 			if !hasFront {
@@ -114,6 +125,10 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 				return nil
 			}
 			r.Score = score
+			// A lesson's title is its first clause: do not show it twice.
+			if t := strings.TrimSuffix(title, "…"); len(t) > 20 && strings.HasPrefix(rest, t) && !strings.HasSuffix(title, "…") {
+				rest = strings.TrimLeft(rest[len(t):], ".;: ")
+			}
 			r.Snippet = clip(rest, 180)
 			out = append(out, r)
 			return nil
@@ -220,5 +235,6 @@ func ValidFolder(folder string) bool {
 			return false
 		}
 	}
-	return f != "aitk" && !strings.HasPrefix(f, "aitk/")
+	lower := strings.ToLower(f)
+	return lower != "aitk" && !strings.HasPrefix(lower, "aitk/")
 }

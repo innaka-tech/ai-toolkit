@@ -42,6 +42,7 @@ type BrainCfg struct {
 	Enabled    bool   `toml:"enabled,omitempty" json:"enabled,omitempty"`
 	Visibility string `toml:"visibility,omitempty" json:"visibility,omitempty"`
 	Recall     *int   `toml:"recall,omitempty" json:"recall,omitempty"`
+	ID         string `toml:"id,omitempty" json:"id,omitempty"`
 }
 
 // BrainEnabled reports whether the project owner opted in to a 2nd brain.

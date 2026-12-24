@@ -11,6 +11,7 @@ The project owner opts in once, in the committed `aitk.toml`:
 enabled = true
 visibility = "work"   # work (default) | personal: notes are recalled only into projects of the same visibility
 recall = 5            # vault notes the brief may show (0 turns recall off)
+# id = "billing-api"  # only for repositories that share history and a project name
 ```
 
 Each person connects their own vault once. The setting is stored outside the repository, in `~/.config/aitk/brain.toml` (or `$XDG_CONFIG_HOME/aitk/brain.toml`):
@@ -38,14 +39,14 @@ The vault must be a folder on this machine (a sync app, a git clone of the vault
 | `Blockers/` | tasks with status blocked | a task is blocked; archived when it moves on |
 | `<project>.md` | every note above | always: the project's index, with links |
 
-Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the same project name never share a folder: each note records the repository it came from (`aitk_repo`: a hash of its `origin` remote, else its first commit, the same in every clone), and the second repository uses `<project>-<id>`. Each note starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `aitk_repo`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
+Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the same project name never share a folder: each note records the repository it came from (`aitk_repo`: its first commit, the same in every clone and whatever its remotes), and a second repository finds the first one's notes and uses `<project>-<id>`. Repositories that share history (copies of one starter) and a project name set `[brain] id = "<name>"` to tell them apart. Each note starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `aitk_repo`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
 
 ## What stays safe
 
 - **Your edits win.** Each note carries `aitk_hash`, the hash of what aitk wrote. Once you edit a note (or an app rewrites it), aitk stops updating it and `aitk brain status` lists it. To let aitk take it over again, delete it and sync.
 - **Nothing is deleted.** When a source is gone (an ADR withdrawn, knowledge merged, a blocker resolved), the note gets `status: archived`.
 - **Your own files are left alone.** aitk only touches files with its own frontmatter for this project, inside its own folder, and never writes through a link that leads out of the vault.
-- **No secrets.** A note with secret-like text (tokens, keys, passwords in URLs) in its text or fields is withheld; `aitk brain sync` names it.
+- **No secrets.** A note with secret-like text (tokens, keys, passwords in URLs) in its text or fields is withheld; `aitk brain sync` names it. A vault note with secret-like text is never recalled into a brief.
 - **Repository files never choose paths.** Task ids and handoff dates become file names only when they have the shape aitk itself writes; every write stays inside the project's folder.
 - **No network.** aitk reads and writes a folder. Syncing the vault between devices is up to your vault app.
 

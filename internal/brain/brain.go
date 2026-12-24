@@ -6,9 +6,8 @@
 package brain
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -118,7 +117,7 @@ func Open(p *project.Project) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &Vault{Dir: dir, Repo: repoID(p.Root), Visibility: p.Config.BrainVisibility(), Recall: p.Config.BrainRecall(), Folders: pc.RecallFolders}
+	v := &Vault{Dir: dir, Repo: repoID(p), Visibility: p.Config.BrainVisibility(), Recall: p.Config.BrainRecall(), Folders: pc.RecallFolders}
 	v.Project = folderFor(v, projectFolder(p))
 	return v, nil
 }
@@ -161,15 +160,15 @@ func within(path, base string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-// repoID identifies the repository the same way in every clone and worktree, so two repositories
-// with the same name never share a folder: its origin remote (normalised, so https and ssh URLs
-// agree), else its first commit (the oldest root, if several). Empty before the first commit.
-func repoID(root string) string {
-	if url, err := gitx.Run(root, "remote", "get-url", "origin"); err == nil && strings.TrimSpace(url) != "" {
-		sum := sha256.Sum256([]byte(normalizeRemote(url)))
-		return hex.EncodeToString(sum[:])[:12]
+// repoID identifies the repository the same way in every clone and worktree, whatever its
+// remotes: [brain] id when the owner set one (for repositories that share history, such as
+// copies of one starter), else its first commit (the oldest root, if several). Empty before the
+// first commit.
+func repoID(p *project.Project) string {
+	if id := strings.TrimSpace(p.Config.Brain.ID); id != "" {
+		return id
 	}
-	out, err := gitx.Run(root, "rev-list", "--max-parents=0", "HEAD")
+	out, err := gitx.Run(p.Root, "rev-list", "--max-parents=0", "HEAD")
 	if err != nil {
 		return ""
 	}
@@ -184,32 +183,42 @@ func repoID(root string) string {
 	return roots[0]
 }
 
-// normalizeRemote turns https://github.com/Org/Repo.git and git@github.com:org/repo into
-// github.com/org/repo.
-func normalizeRemote(url string) string {
-	u := strings.ToLower(strings.TrimSpace(url))
-	if i := strings.Index(u, "://"); i >= 0 {
-		u = u[i+3:]
-	} else if host, path, ok := strings.Cut(u, ":"); ok && !strings.Contains(host, "/") {
-		u = host + "/" + path // scp-like: git@host:path
-	}
-	if at := strings.LastIndex(strings.SplitN(u, "/", 2)[0], "@"); at >= 0 {
-		u = u[at+1:]
-	}
-	return strings.TrimSuffix(strings.TrimRight(u, "/"), ".git")
-}
-
-// folderFor keeps the project's name as its folder, unless that folder's index belongs to another
-// repository with the same name: then the name gets this repository's identity as a suffix.
+// folderFor keeps the project's name as its folder, unless aitk notes of another repository with
+// the same name are already there: then the name gets this repository's identity as a suffix.
 func folderFor(v *Vault, name string) string {
-	b, err := os.ReadFile(filepath.Join(v.Dir, "aitk", "Projects", name, name+".md"))
-	if err != nil || v.Repo == "" {
+	if v.Repo == "" || !otherRepoIn(filepath.Join(v.Dir, "aitk", "Projects", name), v.Repo) {
 		return name
 	}
-	if f, ok := parseFront(normalize(string(b))); ok && f.Schema == Schema && f.Repo != "" && f.Repo != v.Repo {
-		return name + "-" + v.Repo[:6]
+	suffix := v.Repo
+	if len(suffix) > 6 {
+		suffix = suffix[:6]
 	}
-	return name
+	return name + "-" + project.Slug(suffix, 12)
+}
+
+// otherRepoIn reports whether a folder holds an aitk note written from another repository.
+func otherRepoIn(dir, repo string) bool {
+	found, seen := false, 0
+	filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || found {
+			return filepath.SkipAll
+		}
+		if seen++; seen > maxFiles {
+			return filepath.SkipAll
+		}
+		if d.IsDir() || !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		if f, ok := parseFront(normalize(string(b))); ok && f.Schema == Schema && f.Repo != "" && f.Repo != repo {
+			found = true
+		}
+		return nil
+	})
+	return found
 }
 
 func projectFolder(p *project.Project) string {

@@ -186,7 +186,7 @@ func Init(dir, name, check string, dryRun bool) (*InitResult, error) {
 	cfg += "\n[risk]\n# Changes matching these globs make a task \"strict\" (risk analysis + independent review).\nsensitive_paths = []\n"
 	cfg += "\n# End-to-end tests, slower than the check: aitk check runs them after a passing check when the task's\n# profile needs them (required: strict by default | standard | all | off), and close waits for them.\n# [e2e]\n# cmd = \"npx playwright test\"\n"
 	cfg += "\n[quality]\n# Tasks of these profiles need review passes until one finds 0 before they are done:\n# standard (default) | strict | off (strict and off: only strict work, which always needs two passes, one clean (0 findings) by a different tool).\nreview = \"standard\"\n"
-	cfg += "\n# 2nd brain: copy verified lessons, decisions and rules to each person's Markdown vault (they run\n# aitk brain connect <folder> once), and recall related notes into the brief (docs/how-to/brain.md).\n# [brain]\n# enabled = true\n# visibility = \"work\"   # work | personal: notes are recalled only into projects of the same visibility\n"
+	cfg += "\n# 2nd brain: copy verified lessons, decisions and rules to each person's Markdown vault (they run\n# aitk brain connect <folder> once), and recall related notes into the brief (docs/how-to/brain.md).\n# [brain]\n# enabled = true\n# visibility = \"work\"   # work | personal: notes are recalled only into projects of the same visibility\n# recall = 5            # vault notes the brief may show (0 = off)\n"
 	cfg += "\n# How agents work and talk here, applied in every aitk brief (docs/how-to/assistant.md).\n# [assistant]\n# character = \"full\"    # lite | full | ultra | off\n# talk = \"normal\"       # normal | lite | caveman\n# auto_persona = true   # the brief picks the personas the task needs\n"
 	state := map[string]any{"schema_version": 2, "project": map[string]any{"name": project.Slug(name, 62)}}
 	stateJSON, _ := json.MarshalIndent(state, "", "  ")
@@ -602,9 +602,10 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 		return nil, apperr.Usage("--status only accepts in_progress or blocked (to hand over unfinished work)")
 	}
 	var res *CloseResult
+	var closeErr error
 	defer func() {
-		// The 2nd brain copies what the close verified; it never fails the close.
-		if res != nil && res.Handoff != "" {
+		// The 2nd brain copies what a successful close recorded; it never fails the close.
+		if res != nil && res.Handoff != "" && closeErr == nil {
 			res.Notes = append(res.Notes, brain.Auto(p)...)
 		}
 	}()
@@ -766,6 +767,7 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 		}
 		return session.Save(p, s)
 	})
+	closeErr = err
 	return res, err
 }
 

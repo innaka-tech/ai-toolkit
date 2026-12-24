@@ -308,18 +308,19 @@ func TestBrainStaysInsideItsProjectFolder(t *testing.T) {
 
 func TestBrainSameNameProjectsDoNotClash(t *testing.T) {
 	v := vault(t)
-	mk := func(adrTitle, remote string) string {
-		d := brainRepo(t, true, "")
-		run(t, d, "git", "remote", "add", "origin", remote)
+	// Unrelated repositories have different first commits; these test repositories are made in
+	// the same second with the same content, so they get identities the way copies of one starter do.
+	mk := func(adrTitle, id string) string {
+		d := brainRepo(t, true, "id = \""+id+"\"\n")
 		write(t, d, "aitk.toml", strings.Replace(read(t, d, "aitk.toml"), "[project]\nname = ", "[project]\nname = \"api\"\n# was ", 1))
 		write(t, d, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: "+adrTitle+"\n\n"+adrTitle+" text.\n")
 		return d
 	}
-	a := mk("Alpha choice", "https://example.com/alpha/api.git")
+	a := mk("Alpha choice", "alpha")
 	cfg := os.Getenv("XDG_CONFIG_HOME")
 	mustOK(t, aitk(t, a, "brain", "connect", v))
 	mustOK(t, aitk(t, a, "brain", "sync"))
-	b := mk("Beta choice", "git@example.com:beta/api.git")
+	b := mk("Beta choice", "beta")
 	t.Setenv("XDG_CONFIG_HOME", cfg)
 	mustOK(t, aitk(t, b, "brain", "sync"))
 	all := notes(t, filepath.Join(v, "aitk", "Projects"))
@@ -400,5 +401,74 @@ func TestBrainHandTypedInboxWaitsForCompact(t *testing.T) {
 	mustOK(t, aitk(t, dir, "brain", "sync"))
 	if k, _ := find(t, notes(t, v), "", "Typed straight into"); k != "" {
 		t.Fatalf("inbox entries a person typed by hand must wait for compact: %s", k)
+	}
+}
+
+func TestBrainIdentitySurvivesARemoteChange(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: X\n\nText.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	run(t, dir, "git", "remote", "add", "origin", "git@example.com:org/x.git")
+	r := aitk(t, dir, "brain", "sync")
+	mustOK(t, r)
+	if w := data(r)["written"].([]any); len(w) != 0 {
+		t.Fatalf("adding a remote must not move the project to a new folder: wrote %v", w)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(v, "aitk", "Projects")); len(entries) != 1 {
+		t.Fatalf("one repository, one folder: %v", entries)
+	}
+}
+
+func TestBrainNeverTakesOverAnotherRepositorysNotes(t *testing.T) {
+	v := vault(t)
+	mk := func(id, adrTitle string) string {
+		d := brainRepo(t, true, "id = \""+id+"\"\n")
+		write(t, d, "aitk.toml", strings.Replace(read(t, d, "aitk.toml"), "[project]\nname = ", "[project]\nname = \"api\"\n# was ", 1))
+		write(t, d, "docs/ai/knowledge/general.md", "# Knowledge: general\n\n- Shared finding about invoices <!-- aitk:k date=2026-12-01 -->\n")
+		write(t, d, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: "+adrTitle+"\n\n"+adrTitle+" text.\n")
+		return d
+	}
+	a := mk("alpha", "Alpha choice")
+	cfg := os.Getenv("XDG_CONFIG_HOME")
+	mustOK(t, aitk(t, a, "brain", "connect", v))
+	mustOK(t, aitk(t, a, "brain", "sync"))
+	os.Remove(filepath.Join(v, "aitk", "Projects", "api", "api.md")) // a person deletes the index
+	b := mk("beta", "Beta choice")
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	mustOK(t, aitk(t, b, "brain", "sync"))
+	for k, n := range notes(t, filepath.Join(v, "aitk", "Projects", "api")) {
+		if strings.Contains(n, "aitk_repo: beta") {
+			t.Fatalf("another repository wrote into this one's folder: %s", k)
+		}
+	}
+}
+
+func TestBrainDuplicateKnowledgeStaysIdempotent(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/ai/knowledge/general.md", "# Knowledge: general\n\n- Invoices use one sequence <!-- aitk:k date=2026-12-01 -->\n")
+	write(t, dir, "docs/ai/knowledge/billing.md", "# Knowledge: billing\n\n- Invoices use one sequence <!-- aitk:k date=2026-12-02 tags=money -->\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	r := aitk(t, dir, "brain", "sync")
+	if w := data(r)["written"].([]any); len(w) != 0 {
+		t.Fatalf("the same finding in two files must not rewrite notes on every sync: %v", w)
+	}
+}
+
+func TestBriefNeverRecallsSecrets(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v, "--recall-folder", "Runbooks"))
+	key := "sk_live_" + strings.Repeat("51HxAbCd", 4)
+	write(t, v, "Runbooks/inv.md", "# Invoice payment runbook\n\nexport STRIPE_KEY="+key+"\nInvoice payment retries.\n")
+	newStarted(t, dir, "Invoice payment retries")
+	if md := data(aitk(t, dir, "brief"))["markdown"].(string); strings.Contains(md, key) {
+		t.Fatalf("a secret in the vault must never reach the brief:\n%s", md)
+	}
+	if r := aitk(t, dir, "brain", "recall", "invoice payment retries"); strings.Contains(r.stdout, key) {
+		t.Fatalf("nor brain recall: %s", r.stdout)
 	}
 }

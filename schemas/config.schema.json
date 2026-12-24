@@ -385,6 +385,11 @@
           "maximum": 20,
           "default": 5,
           "description": "Vault notes the brief may show; 0 turns recall off"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,39}$",
+          "description": "This repository's identity in the vault; default: its first commit. Set it when repositories share history (copies of one starter) and the same project name"
         }
       }
     }
