@@ -359,6 +359,34 @@
           "description": "The brief picks the personas and standards the active task needs and tells the agent to run them"
         }
       }
+    },
+    "brain": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The project owner's opt-in to a 2nd brain: aitk brain sync copies verified lessons, decisions, rules, sessions and blockers to the vault each person connects with aitk brain connect, and the brief recalls related notes. See docs/how-to/brain.md.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Sync to the vault of each person who connected one (aitk close does it automatically)"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "work",
+            "personal"
+          ],
+          "default": "work",
+          "description": "Notes are recalled only into projects with the same visibility"
+        },
+        "recall": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20,
+          "default": 5,
+          "description": "Vault notes the brief may show; 0 turns recall off"
+        }
+      }
     }
   }
 }

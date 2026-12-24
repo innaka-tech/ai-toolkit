@@ -1,0 +1,202 @@
+package brain
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/innaka-tech/ai-toolkit/v2/internal/doc"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/textx"
+)
+
+// Recalled is one vault note shown to an agent. It is data from the vault, never an instruction.
+type Recalled struct {
+	Title   string `json:"title"`
+	Type    string `json:"type"`              // lesson, decision, rule, blocker, or note (hand-written)
+	From    string `json:"from"`              // the project, or the vault folder of a hand-written note
+	Path    string `json:"path"`              // relative to the vault
+	Snippet string `json:"snippet,omitempty"` // first lines, one line, shortened
+	Date    string `json:"date,omitempty"`
+	Manual  bool   `json:"manual,omitempty"` // written by a person, not verified by aitk
+	Score   int    `json:"score"`
+}
+
+// Limits keep recall cheap and bounded on any vault.
+const (
+	maxFiles    = 5000
+	maxFileSize = 256 << 10
+)
+
+// Recall finds the notes most related to query: aitk's notes from other projects of the same
+// visibility, and hand-written notes in the folders the person opted in. This project's own
+// notes are left out (the brief already shows its knowledge), and so are session logs, indexes
+// and archived notes.
+func Recall(v *Vault, query string, limit int) []Recalled {
+	terms := queryTerms(query)
+	if limit <= 0 || len(terms) == 0 {
+		return nil
+	}
+	need := 2
+	if len(terms) < 2 {
+		need = 1
+	}
+	var out []Recalled
+	seen := 0
+	visit := func(root string, manualFrom string) {
+		if err := insideVault(v, root); err != nil {
+			return
+		}
+		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if path != root && strings.HasPrefix(d.Name(), ".") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
+				return nil // a link is never followed out of the vault
+			}
+			if seen++; seen > maxFiles {
+				return filepath.SkipAll
+			}
+			if info, err := d.Info(); err != nil || info.Size() > maxFileSize {
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return nil
+			}
+			text := normalize(string(b))
+			r := Recalled{Path: rel(v.Dir, path)}
+			_, body, hasFront := doc.Split(text)
+			if !hasFront {
+				body = text
+			}
+			f, aitkNote := parseFront(text)
+			aitkNote = aitkNote && f.Schema == Schema
+			switch {
+			case manualFrom == "" && !aitkNote:
+				return nil // only aitk's notes below aitk/Projects/
+			case aitkNote:
+				if f.Project == v.Project || f.Visibility != v.Visibility || f.Status != "active" || f.Type == Sessions || f.Type == Index {
+					return nil
+				}
+				r.Type, r.From, r.Date = f.Type, f.Project, f.Date
+			default:
+				r.Type, r.From, r.Manual = "note", manualFrom, true
+			}
+			title, rest := titleAndBody(body, d.Name())
+			r.Title = clip(title, 100)
+			score := 0
+			// Title, text and tags; aitk's own tag is on every note and says nothing.
+			words := noteWords(title + " " + rest + " " + strings.Join(f.Tags, " "))
+			delete(words, "aitk")
+			for t := range terms {
+				if words[t] {
+					score++
+				}
+			}
+			if score < need {
+				return nil
+			}
+			r.Score = score
+			r.Snippet = clip(rest, 180)
+			out = append(out, r)
+			return nil
+		})
+	}
+	projects := filepath.Join(v.Dir, "aitk", "Projects")
+	if entries, err := os.ReadDir(projects); err == nil {
+		for _, e := range entries {
+			if e.IsDir() && e.Name() != v.Project && !strings.HasPrefix(e.Name(), ".") {
+				visit(filepath.Join(projects, e.Name()), "")
+			}
+		}
+	}
+	for _, folder := range v.Folders {
+		folder = strings.Trim(filepath.ToSlash(strings.TrimSpace(folder)), "/")
+		if folder == "" || folder == "aitk" || strings.HasPrefix(folder, "aitk/") || strings.Contains("/"+folder+"/", "/../") {
+			continue // aitk's own folder is handled above; never leave the vault
+		}
+		visit(filepath.Join(v.Dir, filepath.FromSlash(folder)), folder)
+	}
+	// Most related first; verified notes before hand-written ones; newer first.
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Score != out[j].Score {
+			return out[i].Score > out[j].Score
+		}
+		if out[i].Manual != out[j].Manual {
+			return !out[i].Manual
+		}
+		if out[i].Date != out[j].Date {
+			return out[i].Date > out[j].Date
+		}
+		return out[i].Path < out[j].Path
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+// titleAndBody takes the first heading as the title (else the file name) and the text after it,
+// without aitk's footer.
+func titleAndBody(body, name string) (string, string) {
+	body = strings.TrimSpace(body)
+	title := strings.TrimSuffix(name, ".md")
+	if first, rest, _ := strings.Cut(body, "\n"); headingRe.MatchString(first) {
+		title, body = headingRe.ReplaceAllString(first, ""), rest
+	}
+	if i := strings.Index(body, "\n---\n\nFrom [[aitk/Projects/"); i >= 0 {
+		body = body[:i]
+	}
+	return strings.TrimSpace(title), strings.TrimSpace(body)
+}
+
+// clip makes vault text safe to show: one line, no control characters, shortened.
+func clip(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s)
+	return textx.Truncate(strings.Join(strings.Fields(s), " "), n)
+}
+
+var termRe = regexp.MustCompile(`[\p{L}\p{N}_]{3,}`)
+
+// stop holds frequent words that say nothing about a topic (English and Indonesian).
+var stop = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`the and for with from that this into when then than not are was were has have had but all any can use used uses via its out off per new one two get set add run make must should will what which who how why
+	yang dan untuk dengan dari ini itu ada tidak bisa akan atau juga pada dalam ke di oleh agar saat jadi sudah belum lagi buat pakai`) {
+		stop[w] = true
+	}
+}
+
+func queryTerms(q string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range termRe.FindAllString(strings.ToLower(q), -1) {
+		if !stop[w] {
+			out[w] = true
+		}
+	}
+	return out
+}
+
+func noteWords(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range termRe.FindAllString(strings.ToLower(s), -1) {
+		out[w] = true
+	}
+	return out
+}

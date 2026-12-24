@@ -49,7 +49,7 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `aitk task block <id> --reason "<text>"` | Status → `blocked`. |
 | `aitk check` | Run `check.cmd` with `check.timeout`; record evidence on the active task. Exit 1 if the command fails. When it passes and the active task's profile needs end-to-end tests (`e2e.required`), or with no active task when `e2e.required` covers lite work (the implicit task a close then creates reuses that run), it runs them next, as `aitk e2e` does. The pre-push hook runs the check only. |
 | `aitk e2e` | Run `e2e.cmd` with `e2e.timeout` (default `30m`); record evidence on the active task. Exit 1 if the command fails, 3 (`E_E2E_NOT_CONFIGURED`) without `[e2e] cmd`. |
-| `aitk close --summary "<text>" --knowledge "<text>\|none" [--next "<step>"]... [--status S]` | Apply the Definition of Done, write evidence, handoff, and knowledge. |
+| `aitk close --summary "<text>" --knowledge "<text>\|none" [--next "<step>"]... [--status S]` | Apply the Definition of Done, write evidence, handoff, and knowledge. With `[brain] enabled` and a connected vault, then sync the 2nd brain as `aitk brain sync` does; a failed sync is a note, never a failed close. |
 | `aitk run [--agent A \| --cmd C] [--max-tasks N] [--max-attempts N] [--timeout MIN] [--goal G] [--tag T] [--commit] [--dry-run]` | Autonomous loop: for each ready task (as `task next`), start it and run a headless agent with the brief and rules (`$AITK_RUN_TASK`, `$AITK_RUN_PROMPT_FILE`, `AITK_RUN=1`). Never changes a task to done itself: the agent's `close` must pass the Definition of Done, and aitk verifies it (handoff, DoD on current files, check rerun) or reopens the task. Afterwards `done`/`in_review`/`blocked` move on; anything else after `--max-attempts` is closed as `blocked` with a handoff. Stops when nothing is ready, after `--max-tasks`, after two unfinished tasks in a row, or when the agent cannot start. `--commit` needs a clean tree (`E_RUN_DIRTY`), commits finished work per task, and stashes unfinished work. One run per worktree (`E_LOCKED`). Defaults from `[run]`. |
 | `aitk impact` | For each changed source file: files referencing it (by file name, and by Go import path) and the tests covering it (referencing tests, tests of the same unit, tests changed with it); `untested` lists changed files without any. Heuristic, not a call graph. |
 | `aitk review start\|pass --findings N\|done` | Record bug-hunt passes for strict tasks. |
@@ -105,6 +105,10 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `aitk plugin list` | Discovered `aitk-*` plugins, their hooks, and whether they are enabled. |
 | `aitk deploy [target]` | Run `deploy.targets.<target>` then `deploy.post_check`; without a target, list targets. |
 | `aitk version` | Version, commit, build date, supported schema versions. |
+| `aitk brain connect <vault folder> [--recall-folder F]...` | Per person: store the vault folder (absolute, outside the repository, `E_BRAIN_DIR` otherwise) and the vault folders whose hand-written notes the brief may recall, in `$XDG_CONFIG_HOME/aitk/brain.toml` (else `~/.config/aitk/brain.toml`); `AITK_BRAIN_DIR` overrides the folder. Needs no project. |
+| `aitk brain status` | Whether the project opted in (`[brain]`), the person's vault, and what a sync would write, archive, withhold, or skip as edited by hand. |
+| `aitk brain sync [--dry-run]` | Write what the project verified below `<vault>/aitk/Projects/<project>/` (ADR-0011): lessons (filed knowledge, and inbox knowledge recorded at close), decided ADRs, conventions and `docs/ai/standards/*.md`, finished sessions per month, blocked tasks, and an index note. Markdown with `aitk_schema: brain/v1` frontmatter; writes only what changed; leaves a note whose content no longer matches its `aitk_hash` (edited by a person) alone; archives notes whose source is gone; withholds notes with secret-like text; never writes through a link that leaves the vault. Needs `[brain] enabled` (`E_BRAIN_OFF`) and a connected vault (`E_BRAIN_NOT_CONNECTED`). |
+| `aitk brain recall "<query>" [--limit N]` | Search the vault: active aitk notes of other projects with the same `[brain] visibility`, and hand-written notes in the recall folders; never this project's own notes, session logs, or indexes. `aitk brief` does this for the active task (title, criteria, tags), up to `[brain] recall` notes (default 5), labelled as notes, not instructions. |
 
 ## Error codes
 
@@ -124,6 +128,10 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `E_DOD_E2E` | 3 | End-to-end run missing, failing, or stale for a profile `e2e.required` covers | `aitk e2e` |
 | `E_E2E_FAILED` | 1 | The end-to-end command exited non-zero or timed out | fix and rerun `aitk e2e` |
 | `E_E2E_NOT_CONFIGURED` | 3 | `aitk e2e` without `[e2e] cmd` | add `[e2e] cmd = "<command>"` to aitk.toml |
+| `E_BRAIN_OFF` | 3 | `aitk brain sync`/`recall` in a project without `[brain] enabled = true` | add `[brain] enabled = true` to aitk.toml |
+| `E_BRAIN_NOT_CONNECTED` | 3 | No vault connected for this person | `aitk brain connect <vault folder>` |
+| `E_BRAIN_DIR` | 3 | The vault folder is missing, not absolute, not a directory, or inside the repository | `aitk brain connect <vault folder outside the repository>` |
+| `E_BRAIN_CONFIG` | 3 | The person's `brain.toml` cannot be read | fix or delete it, or `aitk brain connect` again |
 | `E_UAT_AGENT` | 3 | An AI agent tried to accept or reject on a person's behalf | the user runs `aitk uat accept <id>` |
 | `E_SECRET` | 3 | Recorded text contains a credential | remove it |
 | `E_RELEASE_NOTHING`, `E_RELEASE_DIRTY`, `E_RELEASE_CHECK` | 3 | Nothing releasable, uncommitted changes, failing check | commit work / `--bump`; commit or stash; fix the check |

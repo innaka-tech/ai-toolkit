@@ -14,3 +14,4 @@ Decisions are ADRs in docs/adr/. New: `aitk adr new "<title>"`.
 - ADR-0008 [accepted] Apache-2.0; English by default — ../../docs/adr/0008-license-and-language.md
 - ADR-0009 [accepted] Short random task IDs — ../../docs/adr/0009-task-ids.md
 - ADR-0010 [accepted] Ship v2.0 in English; Indonesian CLI output in v2.1 — ../../docs/adr/0010-defer-indonesian-cli.md
+- ADR-0011 [proposed] Sync verified project memory one way to a person's Markdown vault — ../../docs/adr/0011-sync-verified-project-memory-one-way-to-a-person-s-markdown.md

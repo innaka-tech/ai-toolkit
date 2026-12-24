@@ -88,6 +88,58 @@ aitk audit install [flags]
       --no-brew      download the release binary even when Homebrew is available
 ```
 
+## `aitk brain`
+
+2nd brain: copy verified lessons, decisions and rules to your Markdown vault, and recall related notes
+
+```
+aitk brain
+```
+
+## `aitk brain connect`
+
+Connect your vault (per person, stored outside the repository)
+
+```
+aitk brain connect <vault folder> [flags]
+```
+
+```
+      --recall-folder stringArray   vault folder whose hand-written notes the brief may recall (repeatable)
+```
+
+## `aitk brain recall`
+
+Search your vault: notes from other projects and the folders you opted in
+
+```
+aitk brain recall "<query>" [flags]
+```
+
+```
+      --limit int   max results (default 10)
+```
+
+## `aitk brain status`
+
+Show whether this project syncs to your vault, and where
+
+```
+aitk brain status
+```
+
+## `aitk brain sync`
+
+Write what this project verified to your vault (aitk close does this on its own)
+
+```
+aitk brain sync [flags]
+```
+
+```
+      --dry-run   show what would change
+```
+
 ## `aitk brief`
 
 Print the bounded session brief: start every session here

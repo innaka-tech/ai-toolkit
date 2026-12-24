@@ -33,6 +33,38 @@ type Config struct {
 	Run       *RunCfg      `toml:"run,omitempty" json:"run,omitempty"`
 	Quality   QualityCfg   `toml:"quality,omitempty" json:"quality,omitempty"`
 	Assistant AssistantCfg `toml:"assistant,omitempty" json:"assistant,omitempty"`
+	Brain     BrainCfg     `toml:"brain,omitempty" json:"brain,omitempty"`
+}
+
+// BrainCfg is the project owner's opt-in to a 2nd brain (docs/how-to/brain.md). Where the vault
+// is belongs to each person (aitk brain connect), never to the repository.
+type BrainCfg struct {
+	Enabled    bool   `toml:"enabled,omitempty" json:"enabled,omitempty"`
+	Visibility string `toml:"visibility,omitempty" json:"visibility,omitempty"`
+	Recall     *int   `toml:"recall,omitempty" json:"recall,omitempty"`
+}
+
+// BrainEnabled reports whether the project owner opted in to a 2nd brain.
+func (c Config) BrainEnabled() bool { return c.Brain.Enabled }
+
+// BrainVisibility is work (default) or personal: notes are recalled only into projects of the
+// same visibility.
+func (c Config) BrainVisibility() string {
+	if c.Brain.Visibility == "personal" {
+		return "personal"
+	}
+	return "work"
+}
+
+// BrainRecall is how many vault notes the brief may show (default 5; 0 turns recall off).
+func (c Config) BrainRecall() int {
+	if c.Brain.Recall == nil {
+		return 5
+	}
+	if *c.Brain.Recall < 0 {
+		return 0
+	}
+	return *c.Brain.Recall
 }
 
 type RunCfg struct {

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- 2nd brain: aitk copies what a project verified to a person's Markdown vault (Memora, Obsidian, Logseq, Foam, or a plain folder) and recalls related notes into the brief (ADR-0011, docs/how-to/brain.md). The project owner opts in with `[brain] enabled = true`; each person connects their vault once with `aitk brain connect <folder>` (stored outside the repository). `aitk close` then syncs on its own (`aitk brain sync` any time): lessons, decided ADRs, conventions and standards, finished sessions per month, open blockers and a project index, as Markdown with frontmatter below `<vault>/aitk/Projects/<project>/`. A sync writes only what changed, never overwrites a note a person edited, archives notes whose source is gone, withholds notes with secret-like text, refuses a vault inside the repository and never writes through a link out of the vault; a failed sync is a note on the close, never a failed close. With an active task, `aitk brief` shows up to `[brain] recall` (default 5) related notes from the person's other projects with the same `visibility` and from vault folders they opted in, labelled as notes, not instructions; `aitk brain recall` searches by hand, and `aitk brain status` shows what a sync would do.
+
 ## [2.14.0] - 2026-12-21
 
 End-to-end tests become their own gate: set `[e2e] cmd` and aitk runs the slow suite only for the work that needs it, and close waits for it.

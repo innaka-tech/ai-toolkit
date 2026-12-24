@@ -1,0 +1,549 @@
+package brain
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/innaka-tech/ai-toolkit/v2/internal/adr"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/conv"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/doc"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/fsx"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/handoff"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/knowledge"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/secrets"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/standards"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/task"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/textx"
+)
+
+// Note types.
+const (
+	Lesson   = "lesson"
+	Decision = "decision"
+	Rule     = "rule"
+	Sessions = "sessions"
+	Blocker  = "blocker"
+	Index    = "index"
+)
+
+// front is a note's frontmatter, in the order it is written.
+type front struct {
+	Schema     string   `yaml:"aitk_schema"`
+	ID         string   `yaml:"aitk_id"`
+	Hash       string   `yaml:"aitk_hash"`
+	Type       string   `yaml:"type"`
+	Project    string   `yaml:"project"`
+	Visibility string   `yaml:"visibility"`
+	Status     string   `yaml:"status"`
+	State      string   `yaml:"state,omitempty"`
+	Date       string   `yaml:"date,omitempty"`
+	Task       string   `yaml:"task,omitempty"`
+	Source     string   `yaml:"source,omitempty"`
+	Tags       []string `yaml:"tags,omitempty"`
+}
+
+// note is one rendered item.
+type note struct {
+	front
+	Title string
+	Body  string
+	Rel   string // path below the project folder, slash-separated
+}
+
+// SyncResult reports what a sync did.
+type SyncResult struct {
+	Dir       string   `json:"dir"`
+	Written   []string `json:"written"`
+	Unchanged int      `json:"unchanged"`
+	Archived  []string `json:"archived"`
+	Moved     []string `json:"moved,omitempty"`
+	Conflicts []string `json:"conflicts"`
+	Withheld  []string `json:"withheld"`
+	DryRun    bool     `json:"dry_run,omitempty"`
+}
+
+// Notes summarises the result for a close.
+func (r *SyncResult) Notes() []string {
+	var out []string
+	if n := len(r.Written) + len(r.Archived); n > 0 {
+		out = append(out, fmt.Sprintf("2nd brain: %d notes written, %d archived in %s", len(r.Written), len(r.Archived), r.Dir))
+	}
+	if len(r.Conflicts) > 0 {
+		out = append(out, fmt.Sprintf("2nd brain: %d notes edited by hand are no longer updated (aitk brain status)", len(r.Conflicts)))
+	}
+	if len(r.Withheld) > 0 {
+		out = append(out, fmt.Sprintf("2nd brain: %d notes withheld for secret-like text (aitk brain sync shows which)", len(r.Withheld)))
+	}
+	return out
+}
+
+// Sync renders every verified item and writes what changed below v.ProjectDir().
+func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
+	res := &SyncResult{Dir: v.ProjectDir(), Written: []string{}, Archived: []string{}, Conflicts: []string{}, Withheld: []string{}, DryRun: dry}
+	notes := collect(p, v)
+	// Withhold anything with secret-like text before it can leave the repository.
+	var keep []*note
+	for _, n := range notes {
+		if rule := secretIn(n); rule != "" {
+			res.Withheld = append(res.Withheld, n.ID+" ("+rule+")")
+			continue
+		}
+		keep = append(keep, n)
+	}
+	keep = append(keep, indexNote(v, keep))
+	root := v.ProjectDir()
+	if err := insideVault(v, root); err != nil {
+		return nil, err
+	}
+	existing, err := scan(v, root)
+	if err != nil {
+		return nil, err
+	}
+	want := map[string]bool{}
+	for _, n := range keep {
+		want[n.ID] = true
+		text := render(n)
+		path := filepath.Join(root, filepath.FromSlash(n.Rel))
+		if err := insideVault(v, filepath.Dir(path)); err != nil {
+			return nil, err
+		}
+		// The same note at another path (its title changed): move it if nobody edited it. Several
+		// copies mean a person copied it: leave them all alone.
+		if olds := existing.byID[n.ID]; len(olds) == 1 && olds[0].path != path {
+			old := olds[0]
+			if !old.clean {
+				res.Conflicts = append(res.Conflicts, rel(root, old.path))
+				continue
+			}
+			if !dry {
+				if err := os.Remove(old.path); err != nil && !os.IsNotExist(err) {
+					return nil, err
+				}
+			}
+			res.Moved = append(res.Moved, rel(root, old.path)+" → "+n.Rel)
+		}
+		cur, err := os.ReadFile(path)
+		switch {
+		case err == nil && string(cur) == text:
+			res.Unchanged++
+			continue
+		case err == nil:
+			if !clean(string(cur), n.ID) {
+				res.Conflicts = append(res.Conflicts, n.Rel)
+				continue
+			}
+		case !os.IsNotExist(err):
+			return nil, err
+		}
+		if !dry {
+			if err := fsx.WriteFile(path, []byte(text), 0o644); err != nil {
+				return nil, err
+			}
+		}
+		res.Written = append(res.Written, n.Rel)
+	}
+	// Archive what aitk wrote before whose source is gone; never touch an edited note.
+	for id, olds := range existing.byID {
+		if want[id] {
+			continue
+		}
+		for _, old := range olds {
+			if err := archive(root, old, dry, res); err != nil {
+				return nil, err
+			}
+		}
+	}
+	sort.Strings(res.Archived)
+	sort.Strings(res.Conflicts)
+	return res, nil
+}
+
+// archive marks a note whose source is gone as archived, unless a person edited it.
+func archive(root string, old existingNote, dry bool, res *SyncResult) error {
+	if old.status == "archived" {
+		return nil
+	}
+	if !old.clean {
+		res.Conflicts = append(res.Conflicts, rel(root, old.path))
+		return nil
+	}
+	b, err := os.ReadFile(old.path)
+	if err != nil {
+		return nil
+	}
+	text := rehash(statusRe.ReplaceAllString(normalize(string(b)), "${1}archived"))
+	if !dry {
+		if err := fsx.WriteFile(old.path, []byte(text), 0o644); err != nil {
+			return err
+		}
+	}
+	res.Archived = append(res.Archived, rel(root, old.path))
+	return nil
+}
+
+func rel(root, path string) string {
+	r, err := filepath.Rel(root, path)
+	if err != nil {
+		return path
+	}
+	return filepath.ToSlash(r)
+}
+
+// insideVault refuses to write where a link would lead out of the vault.
+func insideVault(v *Vault, dir string) error {
+	// Resolve the deepest part that exists: the rest is created below it.
+	probe := dir
+	for {
+		if _, err := os.Lstat(probe); err == nil {
+			break
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			break
+		}
+		probe = parent
+	}
+	resolved, err := filepath.EvalSymlinks(probe)
+	if err != nil || !within(resolved, v.Dir) {
+		return fmt.Errorf("refusing to write %s: it leads outside the vault %s", dir, v.Dir)
+	}
+	return nil
+}
+
+// ---------- the verified items ----------
+
+func collect(p *project.Project, v *Vault) []*note {
+	var out []*note
+	base := func(typ, id string) front {
+		return front{Schema: Schema, ID: v.Project + "/" + id, Type: typ, Project: v.Project, Visibility: v.Visibility, Status: "active"}
+	}
+	// Lessons: filed knowledge, and knowledge recorded at close that still waits in the inbox.
+	// Entries a person added by hand stay out until compact files them.
+	for _, e := range knowledge.LoadAll(p) {
+		if strings.HasSuffix(e.File, "/_inbox.md") && e.Source != "" && e.Source != "close" {
+			continue
+		}
+		sum := sha256.Sum256([]byte(knowledge.Normalize(e.Text)))
+		id := hex.EncodeToString(sum[:])[:10]
+		title := titleOf(e.Text)
+		n := &note{front: base(Lesson, "lesson/"+id), Title: title, Body: strings.TrimSpace(e.Text)}
+		n.Date, n.Task, n.Source = e.Date, e.Task, e.File
+		n.Tags = tags(v.Project, Lesson, append([]string{e.Topic}, e.Tags...)...)
+		n.Rel = "Lessons/" + slugOr(title, "lesson") + "-" + id[:6] + ".md"
+		out = append(out, n)
+	}
+	// Decisions: ADRs that were decided (accepted, rejected, deprecated, superseded).
+	for _, r := range adr.List(p) {
+		state := strings.ToLower(strings.Fields(r.Status + " -")[0])
+		if !decided(state) {
+			continue
+		}
+		b, err := os.ReadFile(p.Path(r.File))
+		if err != nil {
+			continue
+		}
+		_, body, _ := doc.Split(string(b))
+		id := fmt.Sprintf("adr-%04d", r.Number)
+		n := &note{front: base(Decision, "decision/"+id), Title: fmt.Sprintf("ADR-%04d: %s", r.Number, r.Title), Body: dropHeading(body)}
+		n.State, n.Date, n.Source = state, r.Date, r.File
+		n.Tags = tags(v.Project, Decision, state)
+		n.Rel = "Decisions/" + id + "-" + slugOr(r.Title, "decision") + ".md"
+		out = append(out, n)
+	}
+	// Rules: the project's conventions and its own standards.
+	if lines, unfilled, exists := conv.Lines(p, 1000); exists && !unfilled && len(lines) > 0 {
+		n := &note{front: base(Rule, "rule/conventions"), Title: "Conventions", Body: strings.Join(lines, "\n")}
+		n.Source, n.Tags, n.Rel = conv.File, tags(v.Project, Rule, "conventions"), "Rules/conventions.md"
+		out = append(out, n)
+	}
+	if files, err := os.ReadDir(p.Path(standards.ProjectDir)); err == nil {
+		for _, f := range files {
+			if f.IsDir() || !strings.HasSuffix(f.Name(), ".md") {
+				continue
+			}
+			topic := strings.TrimSuffix(f.Name(), ".md")
+			src := standards.ProjectDir + "/" + f.Name()
+			b, err := os.ReadFile(p.Path(src))
+			if err != nil || strings.TrimSpace(string(b)) == "" {
+				continue
+			}
+			_, body, ok := doc.Split(string(b))
+			if !ok {
+				body = string(b)
+			}
+			n := &note{front: base(Rule, "rule/standard-"+project.Slug(topic, 60)), Title: "Standard: " + topic, Body: dropHeading(body)}
+			n.Source, n.Tags, n.Rel = src, tags(v.Project, Rule, "standard"), "Rules/standard-"+slugOr(topic, "standard")+".md"
+			out = append(out, n)
+		}
+	}
+	// Sessions: finished work, one note per month, oldest first.
+	hs := handoff.List(p)
+	months := map[string][]*handoff.Handoff{}
+	for _, h := range hs {
+		if h.Outcome == "done" && h.Task != "" && len(h.At) >= 10 {
+			months[h.At[:7]] = append(months[h.At[:7]], h)
+		}
+	}
+	for m, list := range months {
+		sort.SliceStable(list, func(i, j int) bool { return list[i].At < list[j].At })
+		var b strings.Builder
+		for _, h := range list {
+			head, summary := splitHandoff(h.Body)
+			fmt.Fprintf(&b, "- %s · %s · %s", h.At[:10], h.Task, head)
+			if summary != "" {
+				b.WriteString(": " + summary)
+			}
+			b.WriteString("\n")
+		}
+		n := &note{front: base(Sessions, "sessions/"+m), Title: "Sessions " + m, Body: strings.TrimSpace(b.String())}
+		n.Date, n.Tags, n.Rel = list[len(list)-1].At[:10], tags(v.Project, Sessions), "Sessions/"+m+".md"
+		out = append(out, n)
+	}
+	// Blockers: tasks that are blocked now, with the latest handoff that explains why.
+	tasks, _ := task.List(p)
+	for _, t := range tasks {
+		if t.Status != task.Blocked {
+			continue
+		}
+		why := ""
+		for _, h := range hs { // newest first
+			if strings.EqualFold(h.Task, t.ID) {
+				_, why = splitHandoff(h.Body)
+				break
+			}
+		}
+		if why == "" {
+			why = "Blocked; see " + t.File + "."
+		}
+		n := &note{front: base(Blocker, "blocker/"+strings.ToLower(t.ID)), Title: "Blocked: " + t.Title, Body: why}
+		n.State, n.Task, n.Source = "open", t.ID, t.File
+		if len(t.Updated) >= 10 {
+			n.Date = t.Updated[:10]
+		}
+		n.Tags = tags(v.Project, Blocker)
+		n.Rel = "Blockers/" + strings.ToLower(t.ID) + ".md"
+		out = append(out, n)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Rel < out[j].Rel })
+	return out
+}
+
+func decided(state string) bool {
+	switch state {
+	case "accepted", "rejected", "deprecated", "superseded":
+		return true
+	}
+	return false
+}
+
+var headingRe = regexp.MustCompile(`^#{1,6}\s+`)
+
+func dropHeading(body string) string {
+	body = strings.TrimSpace(body)
+	if first, rest, ok := strings.Cut(body, "\n"); ok && headingRe.MatchString(first) {
+		return strings.TrimSpace(rest)
+	} else if headingRe.MatchString(body) && !ok {
+		return ""
+	}
+	return body
+}
+
+// splitHandoff returns a handoff body's heading and its first paragraph.
+func splitHandoff(body string) (head, summary string) {
+	body = strings.TrimSpace(body)
+	first, rest, _ := strings.Cut(body, "\n")
+	head = strings.TrimSpace(headingRe.ReplaceAllString(first, ""))
+	para, _, _ := strings.Cut(strings.TrimSpace(rest), "\n\n")
+	summary = textx.Truncate(strings.Join(strings.Fields(para), " "), 300)
+	return head, summary
+}
+
+// titleOf takes a lesson's first clause and shortens it on a word boundary.
+func titleOf(text string) string {
+	line := strings.TrimSpace(textx.FirstLine(text))
+	for _, sep := range []string{". ", "; ", ": "} {
+		if i := strings.Index(line, sep); i > 20 {
+			line = line[:i]
+		}
+	}
+	line = strings.TrimRight(line, ".;: ")
+	if r := []rune(line); len(r) > 80 {
+		cut := string(r[:80])
+		if i := strings.LastIndex(cut, " "); i > 40 {
+			cut = cut[:i]
+		}
+		line = strings.TrimRight(cut, ",;:( ") + "…"
+	}
+	return line
+}
+
+func slugOr(s, def string) string {
+	if v := project.Slug(s, 50); v != "" {
+		return v
+	}
+	return def
+}
+
+func tags(proj, typ string, extra ...string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, t := range append([]string{"aitk", proj, typ}, extra...) {
+		t = project.Slug(t, 40)
+		if t != "" && !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// secretIn returns the first secret rule a note's text trips, or "".
+func secretIn(n *note) string {
+	for i, l := range strings.Split(n.Title+"\n"+n.Body, "\n") {
+		if f := secrets.ScanLine(n.Rel, i+1, l); len(f) > 0 {
+			return f[0].Rule
+		}
+	}
+	return ""
+}
+
+func indexNote(v *Vault, notes []*note) *note {
+	sections := []struct{ typ, title string }{
+		{Decision, "Decisions"}, {Rule, "Rules"}, {Lesson, "Lessons"}, {Blocker, "Blocked"}, {Sessions, "Sessions"},
+	}
+	var b strings.Builder
+	b.WriteString("What aitk verified in this project. Each note links back to its source in the repository.\n")
+	for _, s := range sections {
+		var lines []string
+		for _, n := range notes {
+			if n.Type == s.typ {
+				lines = append(lines, fmt.Sprintf("- [[%s|%s]]", link(v, n.Rel), strings.ReplaceAll(n.Title, "|", "/")))
+			}
+		}
+		if len(lines) == 0 {
+			continue
+		}
+		if s.typ == Sessions {
+			sort.Sort(sort.Reverse(sort.StringSlice(lines)))
+		}
+		fmt.Fprintf(&b, "\n## %s\n\n%s\n", s.title, strings.Join(lines, "\n"))
+	}
+	n := &note{front: front{Schema: Schema, ID: v.Project + "/index", Type: Index, Project: v.Project, Visibility: v.Visibility, Status: "active", Tags: tags(v.Project, Index)}, Title: v.Project, Body: strings.TrimSpace(b.String())}
+	n.Rel = v.Project + ".md"
+	return n
+}
+
+// link is a wikilink target from the vault root, so it never resolves to another note.
+func link(v *Vault, rel string) string {
+	return "aitk/Projects/" + v.Project + "/" + strings.TrimSuffix(rel, ".md")
+}
+
+// ---------- files ----------
+
+var hashRe = regexp.MustCompile(`(?m)^aitk_hash: .*$`)
+var statusRe = regexp.MustCompile(`(?m)^(status: ).*$`)
+
+func render(n *note) string {
+	n.Hash = ""
+	return rehash(renderWith(n))
+}
+
+func renderWith(n *note) string {
+	var fm strings.Builder
+	enc := yaml.NewEncoder(&fm)
+	enc.SetIndent(2)
+	enc.Encode(n.front)
+	enc.Close()
+	var b strings.Builder
+	b.WriteString("---\n")
+	b.WriteString(fm.String())
+	b.WriteString("---\n\n# " + n.Title + "\n")
+	if n.Body != "" {
+		b.WriteString("\n" + n.Body + "\n")
+	}
+	if n.Type != Index {
+		fmt.Fprintf(&b, "\n---\n\nFrom [[aitk/Projects/%s/%s|%s]], kept by aitk from the repository. Editing this note stops aitk from updating it.\n", n.Project, n.Project, n.Project)
+	}
+	return b.String()
+}
+
+// rehash sets aitk_hash to the hash of the note with an empty aitk_hash.
+func rehash(text string) string {
+	blank := hashRe.ReplaceAllString(text, `aitk_hash: ""`)
+	sum := sha256.Sum256([]byte(blank))
+	return hashRe.ReplaceAllString(blank, "aitk_hash: "+hex.EncodeToString(sum[:])[:16])
+}
+
+func normalize(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
+
+// clean reports whether a file is a note aitk wrote for id and nobody changed since.
+func clean(text, id string) bool {
+	text = normalize(text)
+	f, ok := parseFront(text)
+	if !ok || f.Schema != Schema || f.ID != id || f.Hash == "" {
+		return false
+	}
+	return rehash(text) == text
+}
+
+func parseFront(text string) (front, bool) {
+	var f front
+	fm, _, ok := doc.Split(text)
+	if !ok || yaml.Unmarshal([]byte(fm), &f) != nil {
+		return f, false
+	}
+	return f, true
+}
+
+type existingNote struct {
+	path   string
+	status string
+	clean  bool
+}
+
+type existingSet struct{ byID map[string][]existingNote }
+
+// scan finds the notes aitk wrote for this project. Files without aitk's frontmatter are a
+// person's own and are never touched.
+func scan(v *Vault, root string) (existingSet, error) {
+	set := existingSet{byID: map[string][]existingNote{}}
+	prefix := v.Project + "/"
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) {
+				return filepath.SkipAll
+			}
+			return err
+		}
+		if d.IsDir() {
+			if path != root && strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		f, ok := parseFront(normalize(string(b)))
+		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) {
+			return nil
+		}
+		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, clean: clean(string(b), f.ID)})
+		return nil
+	})
+	return set, err
+}
