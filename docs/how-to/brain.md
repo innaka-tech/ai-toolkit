@@ -21,7 +21,7 @@ aitk brain status
 aitk brain sync
 ```
 
-`--recall-folder` names vault folders whose hand-written notes the brief may show; without it only notes aitk wrote are recalled. `AITK_BRAIN_DIR` overrides the folder for one shell, a container, or CI.
+`--recall-folder` names vault folders whose hand-written notes the brief may show (not the whole vault and not `aitk/`); without it only notes aitk wrote are recalled. `AITK_BRAIN_DIR` sets the vault for one shell, a container, or CI; the settings file, recall folders included, is then not read.
 
 The vault must be a folder on this machine (a sync app, a git clone of the vault, or the app's own folder) and outside the repository: aitk refuses a vault inside the repository, because writing there would change the tree it verifies.
 
@@ -38,14 +38,15 @@ The vault must be a folder on this machine (a sync app, a git clone of the vault
 | `Blockers/` | tasks with status blocked | a task is blocked; archived when it moves on |
 | `<project>.md` | every note above | always: the project's index, with links |
 
-Notes live below `<vault>/aitk/Projects/<project>/`. Each starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
+Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the same project name never share a folder: each note records the repository it came from (`aitk_repo`, its first commit, the same in every clone), and the second repository uses `<project>-<id>`. Each note starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `aitk_repo`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
 
 ## What stays safe
 
 - **Your edits win.** Each note carries `aitk_hash`, the hash of what aitk wrote. Once you edit a note (or an app rewrites it), aitk stops updating it and `aitk brain status` lists it. To let aitk take it over again, delete it and sync.
 - **Nothing is deleted.** When a source is gone (an ADR withdrawn, knowledge merged, a blocker resolved), the note gets `status: archived`.
 - **Your own files are left alone.** aitk only touches files with its own frontmatter for this project, inside its own folder, and never writes through a link that leads out of the vault.
-- **No secrets.** A note with secret-like text (tokens, keys, passwords in URLs) is withheld; `aitk brain sync` names it.
+- **No secrets.** A note with secret-like text (tokens, keys, passwords in URLs) in its text or fields is withheld; `aitk brain sync` names it.
+- **Repository files never choose paths.** Task ids and handoff dates become file names only when they have the shape aitk itself writes; every write stays inside the project's folder.
 - **No network.** aitk reads and writes a folder. Syncing the vault between devices is up to your vault app.
 
 ## Recall in the brief

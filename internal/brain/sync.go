@@ -40,6 +40,7 @@ const (
 type front struct {
 	Schema     string   `yaml:"aitk_schema"`
 	ID         string   `yaml:"aitk_id"`
+	Repo       string   `yaml:"aitk_repo,omitempty"`
 	Hash       string   `yaml:"aitk_hash"`
 	Type       string   `yaml:"type"`
 	Project    string   `yaml:"project"`
@@ -58,6 +59,7 @@ type note struct {
 	Title string
 	Body  string
 	Rel   string // path below the project folder, slash-separated
+	Raw   string // source text that is not shown as is (raw tags), scanned for secrets too
 }
 
 // SyncResult reports what a sync did.
@@ -114,41 +116,45 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 		want[n.ID] = true
 		text := render(n)
 		path := filepath.Join(root, filepath.FromSlash(n.Rel))
+		if !within(path, root) {
+			return nil, fmt.Errorf("refusing to write %s: it leads outside %s", n.Rel, root)
+		}
 		if err := insideVault(v, filepath.Dir(path)); err != nil {
 			return nil, err
-		}
-		// The same note at another path (its title changed): move it if nobody edited it. Several
-		// copies mean a person copied it: leave them all alone.
-		if olds := existing.byID[n.ID]; len(olds) == 1 && olds[0].path != path {
-			old := olds[0]
-			if !old.clean {
-				res.Conflicts = append(res.Conflicts, rel(root, old.path))
-				continue
-			}
-			if !dry {
-				if err := os.Remove(old.path); err != nil && !os.IsNotExist(err) {
-					return nil, err
-				}
-			}
-			res.Moved = append(res.Moved, rel(root, old.path)+" → "+n.Rel)
 		}
 		cur, err := os.ReadFile(path)
 		switch {
 		case err == nil && string(cur) == text:
 			res.Unchanged++
 			continue
-		case err == nil:
-			if !clean(string(cur), n.ID) {
-				res.Conflicts = append(res.Conflicts, n.Rel)
+		case err == nil && !clean(string(cur), n.ID):
+			res.Conflicts = append(res.Conflicts, n.Rel) // a person's file or edit: leave it
+			continue
+		case err != nil && !os.IsNotExist(err):
+			return nil, err
+		}
+		// The same note at another path (its title changed): move it if nobody edited it. Several
+		// copies mean a person copied it: leave them all alone.
+		var moveFrom string
+		if olds := existing.byID[n.ID]; len(olds) == 1 && olds[0].path != path {
+			if !olds[0].clean {
+				res.Conflicts = append(res.Conflicts, rel(root, olds[0].path))
 				continue
 			}
-		case !os.IsNotExist(err):
-			return nil, err
+			moveFrom = olds[0].path
 		}
 		if !dry {
 			if err := fsx.WriteFile(path, []byte(text), 0o644); err != nil {
 				return nil, err
 			}
+			if moveFrom != "" { // only once the note is safe at its new path
+				if err := os.Remove(moveFrom); err != nil && !os.IsNotExist(err) {
+					return nil, err
+				}
+			}
+		}
+		if moveFrom != "" {
+			res.Moved = append(res.Moved, rel(root, moveFrom)+" → "+n.Rel)
 		}
 		res.Written = append(res.Written, n.Rel)
 	}
@@ -181,7 +187,7 @@ func archive(root string, old existingNote, dry bool, res *SyncResult) error {
 	if err != nil {
 		return nil
 	}
-	text := rehash(statusRe.ReplaceAllString(normalize(string(b)), "${1}archived"))
+	text := rehash(inFront(normalize(string(b)), func(f string) string { return statusRe.ReplaceAllString(f, "${1}archived") }))
 	if !dry {
 		if err := fsx.WriteFile(old.path, []byte(text), 0o644); err != nil {
 			return err
@@ -225,12 +231,13 @@ func insideVault(v *Vault, dir string) error {
 func collect(p *project.Project, v *Vault) []*note {
 	var out []*note
 	base := func(typ, id string) front {
-		return front{Schema: Schema, ID: v.Project + "/" + id, Type: typ, Project: v.Project, Visibility: v.Visibility, Status: "active"}
+		return front{Schema: Schema, ID: v.Project + "/" + id, Repo: v.Repo, Type: typ, Project: v.Project, Visibility: v.Visibility, Status: "active"}
 	}
-	// Lessons: filed knowledge, and knowledge recorded at close that still waits in the inbox.
-	// Entries a person added by hand stay out until compact files them.
+	// Lessons: filed knowledge, and knowledge recorded at close that still waits in the inbox
+	// (close writes its task and no source). Entries a person added or typed by hand stay out
+	// until compact files them.
 	for _, e := range knowledge.LoadAll(p) {
-		if strings.HasSuffix(e.File, "/_inbox.md") && e.Source != "" && e.Source != "close" {
+		if strings.HasSuffix(e.File, "/_inbox.md") && (e.Source != "" || e.Task == "") {
 			continue
 		}
 		sum := sha256.Sum256([]byte(knowledge.Normalize(e.Text)))
@@ -239,6 +246,7 @@ func collect(p *project.Project, v *Vault) []*note {
 		n := &note{front: base(Lesson, "lesson/"+id), Title: title, Body: strings.TrimSpace(e.Text)}
 		n.Date, n.Task, n.Source = e.Date, e.Task, e.File
 		n.Tags = tags(v.Project, Lesson, append([]string{e.Topic}, e.Tags...)...)
+		n.Raw = strings.Join(e.Tags, " ")
 		n.Rel = "Lessons/" + slugOr(title, "lesson") + "-" + id[:6] + ".md"
 		out = append(out, n)
 	}
@@ -277,9 +285,10 @@ func collect(p *project.Project, v *Vault) []*note {
 			if err != nil || strings.TrimSpace(string(b)) == "" {
 				continue
 			}
-			_, body, ok := doc.Split(string(b))
+			text := normalize(string(b))
+			_, body, ok := doc.Split(text)
 			if !ok {
-				body = string(b)
+				body = text
 			}
 			n := &note{front: base(Rule, "rule/standard-"+project.Slug(topic, 60)), Title: "Standard: " + topic, Body: dropHeading(body)}
 			n.Source, n.Tags, n.Rel = src, tags(v.Project, Rule, "standard"), "Rules/standard-"+slugOr(topic, "standard")+".md"
@@ -290,7 +299,7 @@ func collect(p *project.Project, v *Vault) []*note {
 	hs := handoff.List(p)
 	months := map[string][]*handoff.Handoff{}
 	for _, h := range hs {
-		if h.Outcome == "done" && h.Task != "" && len(h.At) >= 10 {
+		if h.Outcome == "done" && h.Task != "" && dayRe.MatchString(h.At) {
 			months[h.At[:7]] = append(months[h.At[:7]], h)
 		}
 	}
@@ -312,8 +321,8 @@ func collect(p *project.Project, v *Vault) []*note {
 	// Blockers: tasks that are blocked now, with the latest handoff that explains why.
 	tasks, _ := task.List(p)
 	for _, t := range tasks {
-		if t.Status != task.Blocked {
-			continue
+		if t.Status != task.Blocked || !idRe.MatchString(t.ID) {
+			continue // ids come from committed files: only a valid one may name a note
 		}
 		why := ""
 		for _, h := range hs { // newest first
@@ -347,6 +356,12 @@ func decided(state string) bool {
 }
 
 var headingRe = regexp.MustCompile(`^#{1,6}\s+`)
+
+// Values from repository files that become paths must have these shapes (schemas/task.schema.json).
+var (
+	idRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,31}$`)
+	dayRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
+)
 
 func dropHeading(body string) string {
 	body = strings.TrimSpace(body)
@@ -409,7 +424,8 @@ func tags(proj, typ string, extra ...string) []string {
 
 // secretIn returns the first secret rule a note's text trips, or "".
 func secretIn(n *note) string {
-	for i, l := range strings.Split(n.Title+"\n"+n.Body, "\n") {
+	all := strings.Join([]string{n.Title, n.Body, n.Task, n.Source, n.State, strings.Join(n.Tags, " "), n.Raw}, "\n")
+	for i, l := range strings.Split(all, "\n") {
 		if f := secrets.ScanLine(n.Rel, i+1, l); len(f) > 0 {
 			return f[0].Rule
 		}
@@ -438,7 +454,7 @@ func indexNote(v *Vault, notes []*note) *note {
 		}
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", s.title, strings.Join(lines, "\n"))
 	}
-	n := &note{front: front{Schema: Schema, ID: v.Project + "/index", Type: Index, Project: v.Project, Visibility: v.Visibility, Status: "active", Tags: tags(v.Project, Index)}, Title: v.Project, Body: strings.TrimSpace(b.String())}
+	n := &note{front: front{Schema: Schema, ID: v.Project + "/index", Repo: v.Repo, Type: Index, Project: v.Project, Visibility: v.Visibility, Status: "active", Tags: tags(v.Project, Index)}, Title: v.Project, Body: strings.TrimSpace(b.String())}
 	n.Rel = v.Project + ".md"
 	return n
 }
@@ -455,7 +471,7 @@ var statusRe = regexp.MustCompile(`(?m)^(status: ).*$`)
 
 func render(n *note) string {
 	n.Hash = ""
-	return rehash(renderWith(n))
+	return rehash(normalize(renderWith(n)))
 }
 
 func renderWith(n *note) string {
@@ -479,9 +495,25 @@ func renderWith(n *note) string {
 
 // rehash sets aitk_hash to the hash of the note with an empty aitk_hash.
 func rehash(text string) string {
-	blank := hashRe.ReplaceAllString(text, `aitk_hash: ""`)
+	blank := inFront(text, func(f string) string { return hashRe.ReplaceAllString(f, `aitk_hash: ""`) })
 	sum := sha256.Sum256([]byte(blank))
-	return hashRe.ReplaceAllString(blank, "aitk_hash: "+hex.EncodeToString(sum[:])[:16])
+	return inFront(blank, func(f string) string {
+		return hashRe.ReplaceAllString(f, "aitk_hash: "+hex.EncodeToString(sum[:])[:16])
+	})
+}
+
+// inFront applies change to the frontmatter only: a note's text is never rewritten, even when
+// it contains lines that look like frontmatter.
+func inFront(text string, change func(string) string) string {
+	if !strings.HasPrefix(text, "---\n") {
+		return text
+	}
+	end := strings.Index(text[4:], "\n---\n")
+	if end < 0 {
+		return text
+	}
+	end += 4
+	return text[:4] + change(text[4:end]) + text[end:]
 }
 
 func normalize(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
@@ -539,8 +571,8 @@ func scan(v *Vault, root string) (existingSet, error) {
 			return nil
 		}
 		f, ok := parseFront(normalize(string(b)))
-		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) {
-			return nil
+		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) || f.Repo != v.Repo {
+			return nil // a person's file, or a note of another repository: never ours to change
 		}
 		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, clean: clean(string(b), f.ID)})
 		return nil

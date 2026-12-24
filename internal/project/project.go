@@ -61,10 +61,7 @@ func (c Config) BrainRecall() int {
 	if c.Brain.Recall == nil {
 		return 5
 	}
-	if *c.Brain.Recall < 0 {
-		return 0
-	}
-	return *c.Brain.Recall
+	return min(max(*c.Brain.Recall, 0), 20)
 }
 
 type RunCfg struct {

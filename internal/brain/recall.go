@@ -46,6 +46,7 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 	}
 	var out []Recalled
 	seen := 0
+	done := map[string]bool{}
 	visit := func(root string, manualFrom string) {
 		if err := insideVault(v, root); err != nil {
 			return
@@ -58,14 +59,18 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 				if path != root && strings.HasPrefix(d.Name(), ".") {
 					return filepath.SkipDir
 				}
+				if manualFrom != "" && path == filepath.Join(v.Dir, "aitk") {
+					return filepath.SkipDir // aitk's notes are searched with their own rules
+				}
 				return nil
 			}
-			if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
-				return nil // a link is never followed out of the vault
-			}
-			if seen++; seen > maxFiles {
+			if seen++; seen > maxFiles { // every entry counts, so no tree is walked without end
 				return filepath.SkipAll
 			}
+			if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") || done[path] {
+				return nil // a link is never followed out of the vault; a note is shown once
+			}
+			done[path] = true
 			if info, err := d.Info(); err != nil || info.Size() > maxFileSize {
 				return nil
 			}
@@ -85,7 +90,11 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 			case manualFrom == "" && !aitkNote:
 				return nil // only aitk's notes below aitk/Projects/
 			case aitkNote:
-				if f.Project == v.Project || f.Visibility != v.Visibility || f.Status != "active" || f.Type == Sessions || f.Type == Index {
+				own := f.Project == v.Project
+				if f.Repo != "" && v.Repo != "" {
+					own = f.Repo == v.Repo
+				}
+				if own || f.Visibility != v.Visibility || f.Status != "active" || f.Type == Sessions || f.Type == Index {
 					return nil
 				}
 				r.Type, r.From, r.Date = f.Type, f.Project, f.Date
@@ -122,8 +131,8 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 	}
 	for _, folder := range v.Folders {
 		folder = strings.Trim(filepath.ToSlash(strings.TrimSpace(folder)), "/")
-		if folder == "" || folder == "aitk" || strings.HasPrefix(folder, "aitk/") || strings.Contains("/"+folder+"/", "/../") {
-			continue // aitk's own folder is handled above; never leave the vault
+		if !ValidFolder(folder) {
+			continue
 		}
 		visit(filepath.Join(v.Dir, filepath.FromSlash(folder)), folder)
 	}
@@ -199,4 +208,19 @@ func noteWords(s string) map[string]bool {
 		out[w] = true
 	}
 	return out
+}
+
+// ValidFolder reports whether a recall folder names a folder inside the vault other than the
+// whole vault or aitk's own folder.
+func ValidFolder(folder string) bool {
+	f := strings.Trim(filepath.ToSlash(strings.TrimSpace(folder)), "/")
+	if f == "" || f == "." || filepath.IsAbs(folder) || strings.HasPrefix(folder, "/") {
+		return false
+	}
+	for _, part := range strings.Split(f, "/") {
+		if part == ".." || part == "." {
+			return false
+		}
+	}
+	return f != "aitk" && !strings.HasPrefix(f, "aitk/")
 }

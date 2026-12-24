@@ -288,3 +288,116 @@ func keys(m map[string]string) []string {
 	}
 	return out
 }
+
+func TestBrainStaysInsideItsProjectFolder(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	// Task ids and handoff times come from files anyone can commit: they must never become paths.
+	write(t, dir, "docs/ai/tasks/evil.md", "---\nid: ../../../../Runbooks/evil\ntitle: Evil\nstatus: blocked\ncreated: \"2026-12-01T00:00:00Z\"\nupdated: \"2026-12-01T00:00:00Z\"\n---\n\nx\n")
+	write(t, dir, "docs/ai/handoff/20261201T000000Z-T-aaaa.md", "---\ntask: T-aaaa\nat: \"../../../evil-x\"\nby: claude-code\noutcome: done\n---\n\n## Evil\n\nx\n")
+	r := aitk(t, dir, "brain", "sync")
+	mustOK(t, r)
+	proj := filepath.Join(v, "aitk", "Projects", filepath.Base(dir))
+	for k := range notes(t, v) {
+		if !strings.HasPrefix(filepath.Join(v, filepath.FromSlash(k)), proj+string(filepath.Separator)) {
+			t.Fatalf("a sync wrote outside its project folder: %s", k)
+		}
+	}
+}
+
+func TestBrainSameNameProjectsDoNotClash(t *testing.T) {
+	v := vault(t)
+	mk := func(adrTitle string) string {
+		d := brainRepo(t, true, "")
+		write(t, d, "aitk.toml", strings.Replace(read(t, d, "aitk.toml"), "[project]\nname = ", "[project]\nname = \"api\"\n# was ", 1))
+		write(t, d, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: "+adrTitle+"\n\n"+adrTitle+" text.\n")
+		return d
+	}
+	a := mk("Alpha choice")
+	cfg := os.Getenv("XDG_CONFIG_HOME")
+	mustOK(t, aitk(t, a, "brain", "connect", v))
+	mustOK(t, aitk(t, a, "brain", "sync"))
+	b := mk("Beta choice")
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	mustOK(t, aitk(t, b, "brain", "sync"))
+	all := notes(t, filepath.Join(v, "aitk", "Projects"))
+	if k, n := find(t, all, "api/Decisions/", "Alpha choice text"); k == "" || strings.Contains(n, "status: archived") {
+		t.Fatalf("another repository with the same name must not move, delete or archive this one's notes: %v", keys(all))
+	}
+	if k, _ := find(t, all, "", "Beta choice text"); k == "" || strings.HasPrefix(k, "api/") {
+		t.Fatalf("the second repository needs its own folder: %v", keys(all))
+	}
+}
+
+func TestBrainNeverChangesANoteBody(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	body := "Example:\n\n```yaml\nstatus: accepted\naitk_hash: abc\n```\n"
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: X\n\n"+body)
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: proposed\ndate: 2026-12-01\n---\n\n# ADR-0001: X\n\n"+body)
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	_, n := find(t, notes(t, v), "aitk/Projects/", "type: decision")
+	if !strings.Contains(n, body) || !strings.Contains(n, "\nstatus: archived\n") {
+		t.Fatalf("archiving must change the frontmatter only, never the verified text:\n%s", n)
+	}
+}
+
+func TestBrainHandlesCRLFSources(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/ai/standards/api.md", "# API\r\n\r\nVersion every endpoint.\r\nLine two.\r\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	write(t, dir, "docs/ai/standards/api.md", "# API\r\n\r\nVersion every endpoint under /v2.\r\nLine two.\r\n")
+	r := aitk(t, dir, "brain", "sync")
+	mustOK(t, r)
+	if c := data(r)["conflicts"].([]any); len(c) != 0 || len(data(r)["written"].([]any)) == 0 {
+		t.Fatalf("a CRLF source must update its note, not look edited by hand: %v", data(r))
+	}
+}
+
+func TestBrainRecallFoldersStayDistinct(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	expect(t, aitk(t, dir, "brain", "connect", v, "--recall-folder", "."), 2, "E_USAGE")
+	expect(t, aitk(t, dir, "brain", "connect", v, "--recall-folder", "aitk/Projects"), 2, "E_USAGE")
+	mustOK(t, aitk(t, dir, "brain", "connect", v, "--recall-folder", "Notes", "--recall-folder", "Notes/Sub"))
+	write(t, v, "Notes/Sub/ledger.md", "# Ledger posting runbook\n\nLedger posting is immutable.\n")
+	r := aitk(t, dir, "brain", "recall", "ledger posting immutable")
+	mustOK(t, r)
+	if hits := r.env["data"].([]any); len(hits) != 1 {
+		t.Fatalf("a note in overlapping folders must be recalled once: %v", hits)
+	}
+}
+
+func TestBrainMoveNeverLosesANote(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: Old title\n\nText.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	proj := filepath.Join(v, "aitk", "Projects", filepath.Base(dir))
+	write(t, proj, "Decisions/adr-0001-new-title.md", "# A person's page\n")
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: New title\n\nText.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	if read(t, proj, "Decisions/adr-0001-new-title.md") != "# A person's page\n" {
+		t.Fatal("a person's file must never be overwritten")
+	}
+	if k, _ := find(t, notes(t, proj), "Decisions/adr-0001-old-title", "type: decision"); k == "" {
+		t.Fatalf("when the new path is taken, the old note must stay: %v", keys(notes(t, proj)))
+	}
+}
+
+func TestBrainHandTypedInboxWaitsForCompact(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/ai/knowledge/_inbox.md", "# Knowledge inbox\n\n- Typed straight into the inbox file\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	if k, _ := find(t, notes(t, v), "", "Typed straight into"); k != "" {
+		t.Fatalf("inbox entries a person typed by hand must wait for compact: %s", k)
+	}
+}

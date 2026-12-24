@@ -42,9 +42,8 @@ func (a *app) brainCmd() *cobra.Command {
 			return nil, err
 		}
 		for _, f := range folders {
-			f = filepath.ToSlash(strings.TrimSpace(f))
-			if f == "" || filepath.IsAbs(f) || strings.Contains("/"+f+"/", "/../") {
-				return nil, apperr.Usage("--recall-folder takes a folder inside the vault, e.g. Runbooks (got %q)", f)
+			if !brain.ValidFolder(f) {
+				return nil, apperr.Usage("--recall-folder takes a folder inside the vault other than the vault itself or aitk/, e.g. Runbooks (got %q)", f)
 			}
 		}
 		path, err := brain.SavePersonal(brain.Personal{Dir: resolved, RecallFolders: folders})
@@ -87,7 +86,9 @@ func (a *app) brainCmd() *cobra.Command {
 		default:
 			r, err := brain.Sync(p, v, true)
 			if err != nil {
-				return nil, err
+				data["problem"] = err.Error()
+				fmt.Fprintf(&b, "folder:  %s\nproblem: %v", v.ProjectDir(), err)
+				return &result{data: data, human: b.String()}, nil
 			}
 			data["project_dir"], data["pending"], data["conflicts"], data["withheld"] = v.ProjectDir(), len(r.Written)+len(r.Archived), r.Conflicts, r.Withheld
 			fmt.Fprintf(&b, "folder:  %s\nstate:   %d notes up to date, %d to write or archive", v.ProjectDir(), r.Unchanged, len(r.Written)+len(r.Archived))
