@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -127,7 +128,7 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 		case err == nil && normalize(string(cur)) == text:
 			res.Unchanged++
 			continue
-		case err == nil && !clean(string(cur), n.ID, v.Repo):
+		case err == nil && !clean(v, string(cur), n.ID):
 			res.Conflicts = append(res.Conflicts, n.Rel) // a person's file or edit: leave it
 			continue
 		case err != nil && !os.IsNotExist(err):
@@ -136,7 +137,7 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 		// The same note at another path (its title changed): move it if nobody edited it. Several
 		// copies mean a person copied it: leave them all alone.
 		var moveFrom string
-		if olds := existing.byID[n.ID]; len(olds) == 1 && olds[0].path != path {
+		if olds := existing.byID[n.ID]; len(olds) == 1 && !samePath(olds[0].path, path) {
 			if !olds[0].clean {
 				res.Conflicts = append(res.Conflicts, rel(root, olds[0].path))
 				continue
@@ -195,6 +196,14 @@ func archive(root string, old existingNote, dry bool, res *SyncResult) error {
 	}
 	res.Archived = append(res.Archived, rel(root, old.path))
 	return nil
+}
+
+// samePath compares paths the way the file system does (case-insensitive on macOS and Windows).
+func samePath(a, b string) bool {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }
 
 func rel(root, path string) string {
@@ -295,6 +304,9 @@ func collect(p *project.Project, v *Vault) []*note {
 				continue
 			}
 			topic := strings.TrimSuffix(f.Name(), ".md")
+			if project.Slug(topic, 60) == "" {
+				continue // no usable name: it would collide with another such file
+			}
 			src := standards.ProjectDir + "/" + f.Name()
 			b, err := os.ReadFile(p.Path(src))
 			if err != nil || strings.TrimSpace(string(b)) == "" {
@@ -458,7 +470,7 @@ func indexNote(v *Vault, notes []*note) *note {
 		var lines []string
 		for _, n := range notes {
 			if n.Type == s.typ {
-				lines = append(lines, fmt.Sprintf("- [[%s|%s]]", link(v, n.Rel), strings.ReplaceAll(n.Title, "|", "/")))
+				lines = append(lines, fmt.Sprintf("- [[%s|%s]]", link(v, n.Rel), strings.NewReplacer("|", "/", "[", "(", "]", ")").Replace(n.Title)))
 			}
 		}
 		if len(lines) == 0 {
@@ -534,10 +546,10 @@ func inFront(text string, change func(string) string) string {
 func normalize(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
 
 // clean reports whether a file is a note aitk wrote for id and nobody changed since.
-func clean(text, id, repo string) bool {
+func clean(v *Vault, text, id string) bool {
 	text = normalize(text)
 	f, ok := parseFront(text)
-	if !ok || f.Schema != Schema || f.ID != id || f.Repo != repo || f.Hash == "" {
+	if !ok || f.Schema != Schema || f.ID != id || !v.ours(f.Repo) || f.Hash == "" {
 		return false
 	}
 	return rehash(text) == text
@@ -586,10 +598,10 @@ func scan(v *Vault, root string) (existingSet, error) {
 			return nil
 		}
 		f, ok := parseFront(normalize(string(b)))
-		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) || f.Repo != v.Repo {
+		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) || !v.ours(f.Repo) {
 			return nil // a person's file, or a note of another repository: never ours to change
 		}
-		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, clean: clean(string(b), f.ID, v.Repo)})
+		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, clean: clean(v, string(b), f.ID)})
 		return nil
 	})
 	return set, err

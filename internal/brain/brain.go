@@ -90,7 +90,8 @@ func expandHome(p string) string {
 type Vault struct {
 	Dir        string // the vault folder, symlinks resolved
 	Project    string // the project's folder name below aitk/Projects/
-	Repo       string // the repository's identity: its first commit, shared by every clone
+	Repo       string // the repository's identity: [brain] id, else its first commit
+	Alias      string // with [brain] id: the first commit, so notes written before the id are taken over
 	Visibility string
 	Recall     int
 	Folders    []string // vault folders whose hand-written notes may be recalled
@@ -117,7 +118,11 @@ func Open(p *project.Project) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &Vault{Dir: dir, Repo: repoID(p), Visibility: p.Config.BrainVisibility(), Recall: p.Config.BrainRecall(), Folders: pc.RecallFolders}
+	repo, alias, err := identity(p)
+	if err != nil {
+		return nil, err
+	}
+	v := &Vault{Dir: dir, Repo: repo, Alias: alias, Visibility: p.Config.BrainVisibility(), Recall: p.Config.BrainRecall(), Folders: pc.RecallFolders}
 	v.Project = folderFor(v, projectFolder(p))
 	return v, nil
 }
@@ -160,15 +165,32 @@ func within(path, base string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-// repoID identifies the repository the same way in every clone and worktree, whatever its
-// remotes: [brain] id when the owner set one (for repositories that share history, such as
-// copies of one starter), else its first commit (the oldest root, if several). Empty before the
-// first commit.
-func repoID(p *project.Project) string {
-	if id := strings.TrimSpace(p.Config.Brain.ID); id != "" {
-		return id
+// identity names the repository the same way in every clone and worktree, whatever its remotes:
+// [brain] id when the owner set one (repositories that share history, a shallow clone), else its
+// first commit (the oldest root, if several). With an id, the first commit is the alias that lets
+// the project take over the notes it wrote before. A shallow clone has no first commit to read:
+// its boundary would look like one and change with every fetch.
+func identity(p *project.Project) (repo, alias string, err error) {
+	shallow := false
+	if out, err := gitx.Run(p.Root, "rev-parse", "--is-shallow-repository"); err == nil && strings.TrimSpace(out) == "true" {
+		shallow = true
 	}
-	out, err := gitx.Run(p.Root, "rev-list", "--max-parents=0", "HEAD")
+	root := ""
+	if !shallow {
+		root = firstCommit(p.Root)
+	}
+	if id := strings.TrimSpace(p.Config.Brain.ID); id != "" {
+		return id, root, nil
+	}
+	if shallow {
+		return "", "", apperr.New("E_BRAIN_SHALLOW", apperr.ExitGate, "git fetch --unshallow, or set [brain] id = \"<name>\" in aitk.toml",
+			"this is a shallow clone: its first commit, which identifies the project in the vault, is not here")
+	}
+	return root, "", nil
+}
+
+func firstCommit(dir string) string {
+	out, err := gitx.Run(dir, "rev-list", "--max-parents=0", "HEAD")
 	if err != nil {
 		return ""
 	}
@@ -183,10 +205,13 @@ func repoID(p *project.Project) string {
 	return roots[0]
 }
 
+// ours reports whether a note's aitk_repo is this repository's.
+func (v *Vault) ours(repo string) bool { return repo == v.Repo || (v.Alias != "" && repo == v.Alias) }
+
 // folderFor keeps the project's name as its folder, unless aitk notes of another repository with
 // the same name are already there: then the name gets this repository's identity as a suffix.
 func folderFor(v *Vault, name string) string {
-	if v.Repo == "" || !otherRepoIn(filepath.Join(v.Dir, "aitk", "Projects", name), v.Repo) {
+	if v.Repo == "" || !otherRepoIn(filepath.Join(v.Dir, "aitk", "Projects", name), v) {
 		return name
 	}
 	suffix := v.Repo
@@ -197,7 +222,7 @@ func folderFor(v *Vault, name string) string {
 }
 
 // otherRepoIn reports whether a folder holds an aitk note written from another repository.
-func otherRepoIn(dir, repo string) bool {
+func otherRepoIn(dir string, v *Vault) bool {
 	found, seen := false, 0
 	filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || found {
@@ -213,7 +238,7 @@ func otherRepoIn(dir, repo string) bool {
 		if err != nil {
 			return nil
 		}
-		if f, ok := parseFront(normalize(string(b))); ok && f.Schema == Schema && f.Repo != "" && f.Repo != repo {
+		if f, ok := parseFront(normalize(string(b))); ok && f.Schema == Schema && f.Repo != "" && !v.ours(f.Repo) {
 			found = true
 		}
 		return nil

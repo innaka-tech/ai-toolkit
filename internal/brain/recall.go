@@ -53,6 +53,11 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 		if err := insideVault(v, root); err != nil {
 			return
 		}
+		if manualFrom != "" { // a recall folder that is (or links to) aitk's folder is not a person's notes
+			if r, err := filepath.EvalSymlinks(root); err != nil || within(r, filepath.Join(v.Dir, "aitk")) {
+				return
+			}
+		}
 		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
@@ -85,12 +90,12 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 				return nil
 			}
 			text := normalize(string(b))
-			for i, l := range strings.Split(text, "\n") {
+			for i, l := range strings.Split(d.Name()+"\n"+text, "\n") {
 				if len(secrets.ScanLine(path, i+1, l)) > 0 {
 					return nil // never carry a secret from the vault into an agent's context
 				}
 			}
-			r := Recalled{Path: rel(v.Dir, path)}
+			r := Recalled{Path: clip(rel(v.Dir, path), 200)}
 			_, body, hasFront := doc.Split(text)
 			if !hasFront {
 				body = text
@@ -102,11 +107,14 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 				return nil // only aitk's notes below aitk/Projects/
 			case aitkNote:
 				// This project's own notes: its folder, written from this repository.
-				own := f.Project == v.Project && (f.Repo == v.Repo || f.Repo == "" || v.Repo == "")
+				own := f.Project == v.Project && (v.ours(f.Repo) || f.Repo == "" || v.Repo == "")
 				if own || f.Visibility != v.Visibility || f.Status != "active" || f.Type == Sessions || f.Type == Index {
 					return nil
 				}
-				r.Type, r.From, r.Date = f.Type, f.Project, f.Date
+				if !shown[f.Type] {
+					return nil // only aitk's own kinds of note; anything else is not aitk's
+				}
+				r.Type, r.From, r.Date = f.Type, clip(f.Project, 60), clip(f.Date, 10)
 			default:
 				r.Type, r.From, r.Manual = "note", manualFrom, true
 			}
@@ -192,6 +200,9 @@ func clip(s string, n int) string {
 	}, s)
 	return textx.Truncate(strings.Join(strings.Fields(s), " "), n)
 }
+
+// shown are the kinds of aitk note recall may show.
+var shown = map[string]bool{Lesson: true, Decision: true, Rule: true, Blocker: true}
 
 var termRe = regexp.MustCompile(`[\p{L}\p{N}_]{3,}`)
 

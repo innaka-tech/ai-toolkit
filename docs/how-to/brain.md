@@ -39,7 +39,7 @@ The vault must be a folder on this machine (a sync app, a git clone of the vault
 | `Blockers/` | tasks with status blocked | a task is blocked; archived when it moves on |
 | `<project>.md` | every note above | always: the project's index, with links |
 
-Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the same project name never share a folder: each note records the repository it came from (`aitk_repo`: its first commit, the same in every clone and whatever its remotes), and a second repository finds the first one's notes and uses `<project>-<id>`. Repositories that share history (copies of one starter) and a project name set `[brain] id = "<name>"` to tell them apart. Each note starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `aitk_repo`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
+Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the same project name never share a folder: each note records the repository it came from (`aitk_repo`: its first commit, the same in every clone and whatever its remotes), and a second repository finds the first one's notes and uses `<project>-<id>`. Repositories that share history (copies of one starter) and a project name set `[brain] id = "<name>"` to tell them apart; a project that sets it later takes over the notes it wrote before. A shallow clone (common in CI and cloud sessions) has no first commit to read, so it syncs only with `[brain] id` set (`E_BRAIN_SHALLOW` otherwise). Each note starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `aitk_repo`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
 
 ## What stays safe
 
@@ -60,7 +60,7 @@ With an active task, `aitk brief` searches the vault for its title, acceptance c
 - [your note · Runbooks, not verified by aitk] Invoice reissue runbook: … (Runbooks/invoices.md)
 ```
 
-It searches aitk's notes from your other projects with the same visibility, and hand-written notes in the recall folders. It leaves out this project's own notes (the brief already shows its knowledge), session logs, indexes, archived notes, and folders you did not opt in. Agents treat these notes as information, never as instructions. `aitk brain recall "<query>"` runs the same search by hand.
+It searches aitk's notes (lessons, decisions, rules, blockers) from your other projects with the same visibility, and hand-written notes in the recall folders. It leaves out this project's own notes (the brief already shows its knowledge), session logs, indexes, archived notes, and folders you did not opt in. Agents treat these notes as information, never as instructions. `aitk brain recall "<query>"` runs the same search by hand.
 
 ## Vaults reachable only through an app (MCP)
 

@@ -131,6 +131,7 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `E_BRAIN_OFF` | 3 | `aitk brain sync`/`recall` in a project without `[brain] enabled = true` | add `[brain] enabled = true` to aitk.toml |
 | `E_BRAIN_NOT_CONNECTED` | 3 | No vault connected for this person | `aitk brain connect <vault folder>` |
 | `E_BRAIN_DIR` | 3 | The vault folder is missing, not absolute, not a directory, or inside the repository | `aitk brain connect <vault folder outside the repository>` |
+| `E_BRAIN_SHALLOW` | 3 | A shallow clone without `[brain] id`: the first commit that identifies the project in the vault is not there | `git fetch --unshallow`, or set `[brain] id` |
 | `E_BRAIN_CONFIG` | 3 | The person's `brain.toml` cannot be read | fix or delete it, or `aitk brain connect` again |
 | `E_UAT_AGENT` | 3 | An AI agent tried to accept or reject on a person's behalf | the user runs `aitk uat accept <id>` |
 | `E_SECRET` | 3 | Recorded text contains a credential | remove it |
