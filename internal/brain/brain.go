@@ -11,8 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -89,10 +87,9 @@ func expandHome(p string) string {
 
 // Vault is a connected, usable vault for one project.
 type Vault struct {
-	Dir        string          // the vault folder, symlinks resolved
-	Project    string          // the project's folder name below aitk/Projects/
-	Repo       string          // the repository's identity: [brain] id, else its first commit
-	Aliases    map[string]bool // every root commit: notes written under an earlier identity are taken over
+	Dir        string // the vault folder, symlinks resolved
+	Project    string // the project's folder name below aitk/Projects/
+	Repo       string // the repository's identity: [brain] id, else its first commit
 	Visibility string
 	Recall     int
 	Folders    []string // vault folders whose hand-written notes may be recalled
@@ -119,11 +116,11 @@ func Open(p *project.Project) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	repo, aliases, err := identity(p)
+	repo, err := identity(p)
 	if err != nil {
 		return nil, err
 	}
-	v := &Vault{Dir: dir, Repo: repo, Aliases: aliases, Visibility: p.Config.BrainVisibility(), Recall: p.Config.BrainRecall(), Folders: pc.RecallFolders}
+	v := &Vault{Dir: dir, Repo: repo, Visibility: p.Config.BrainVisibility(), Recall: p.Config.BrainRecall(), Folders: pc.RecallFolders}
 	v.Project = folderFor(v, projectFolder(p))
 	return v, nil
 }
@@ -167,76 +164,34 @@ func within(path, base string) bool {
 }
 
 // identity names the repository the same way in every clone and worktree, whatever its remotes:
-// [brain] id when the owner set one (repositories that share history, a shallow clone), else its
-// first commit (the oldest root by date). Every root commit is an alias, so notes written under an
-// earlier identity (before the id was set, before an unrelated history was merged) are taken
-// over. A shallow clone has no first commit to read: its boundary would look like one and change
-// with every fetch; a repository without commits has none yet.
-func identity(p *project.Project) (repo string, aliases map[string]bool, err error) {
-	shallow := false
-	if out, err := gitx.Run(p.Root, "rev-parse", "--is-shallow-repository"); err == nil && strings.TrimSpace(out) == "true" {
-		shallow = true
-	}
-	var roots []string
-	if !shallow {
-		roots = rootCommits(p.Root)
-	}
-	aliases = map[string]bool{}
-	for _, r := range roots {
-		aliases[r] = true
-	}
+// [brain] id when the owner set one, else the root commit of the main line (first parents only,
+// so merging another history never changes it). Nothing is guessed beyond that: notes written
+// under another identity are never taken over. A shallow clone has no root commit to read (its
+// boundary would look like one and change with every fetch); a repository without commits has
+// none yet.
+func identity(p *project.Project) (string, error) {
 	if id := strings.TrimSpace(p.Config.Brain.ID); id != "" {
-		return id, aliases, nil
+		return id, nil
 	}
-	switch {
-	case shallow:
-		return "", nil, apperr.New("E_BRAIN_SHALLOW", apperr.ExitGate, "git fetch --unshallow, or set [brain] id = \"<name>\" in aitk.toml",
+	if out, err := gitx.Run(p.Root, "rev-parse", "--is-shallow-repository"); err == nil && strings.TrimSpace(out) == "true" {
+		return "", apperr.New("E_BRAIN_SHALLOW", apperr.ExitGate, "git fetch --unshallow, or set [brain] id = \"<name>\" in aitk.toml",
 			"this is a shallow clone: its first commit, which identifies the project in the vault, is not here")
-	case len(roots) == 0:
-		return "", nil, apperr.New("E_BRAIN_NO_COMMIT", apperr.ExitGate, "commit first, or set [brain] id = \"<name>\" in aitk.toml",
+	}
+	out, err := gitx.Run(p.Root, "rev-list", "--max-parents=0", "--first-parent", "HEAD")
+	roots := strings.Fields(out)
+	if err != nil || len(roots) == 0 {
+		return "", apperr.New("E_BRAIN_NO_COMMIT", apperr.ExitGate, "commit first, or set [brain] id = \"<name>\" in aitk.toml",
 			"this repository has no commit yet to identify it in the vault")
 	}
-	return roots[0], aliases, nil
-}
-
-// rootCommits lists the root commits, oldest first (by commit date, then hash), shortened.
-func rootCommits(dir string) []string {
-	out, err := gitx.Run(dir, "log", "--max-parents=0", "--format=%ct %H", "HEAD")
-	if err != nil {
-		return nil
+	root := roots[len(roots)-1]
+	if len(root) > 12 {
+		root = root[:12]
 	}
-	type root struct {
-		at   int64
-		hash string
-	}
-	var rs []root
-	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
-		f := strings.Fields(l)
-		if len(f) != 2 {
-			continue
-		}
-		at, _ := strconv.ParseInt(f[0], 10, 64)
-		h := f[1]
-		if len(h) > 12 {
-			h = h[:12]
-		}
-		rs = append(rs, root{at, h})
-	}
-	sort.Slice(rs, func(i, j int) bool {
-		if rs[i].at != rs[j].at {
-			return rs[i].at < rs[j].at
-		}
-		return rs[i].hash < rs[j].hash
-	})
-	out2 := make([]string, len(rs))
-	for i, r := range rs {
-		out2[i] = r.hash
-	}
-	return out2
+	return root, nil
 }
 
 // ours reports whether a note's aitk_repo is this repository's.
-func (v *Vault) ours(repo string) bool { return repo != "" && (repo == v.Repo || v.Aliases[repo]) }
+func (v *Vault) ours(repo string) bool { return repo != "" && repo == v.Repo }
 
 // folderFor keeps the project's name as its folder, unless aitk notes of another repository with
 // the same name are already there: then the name gets this repository's identity as a suffix.

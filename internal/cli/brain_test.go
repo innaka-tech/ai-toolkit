@@ -510,19 +510,41 @@ func TestBrainRefusesAShallowCloneWithoutAnID(t *testing.T) {
 	mustOK(t, aitk(t, dir, "brain", "sync"))
 }
 
-func TestBrainAdoptsItsNotesWhenAnIDIsSetLater(t *testing.T) {
+func TestBrainNeverTakesOverNotesWhenAnIDIsSetLater(t *testing.T) {
 	dir := brainRepo(t, true, "")
 	v := vault(t)
 	mustOK(t, aitk(t, dir, "brain", "connect", v))
 	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: X\n\nText.\n")
 	mustOK(t, aitk(t, dir, "brain", "sync"))
+	before := notes(t, v)
 	write(t, dir, "aitk.toml", read(t, dir, "aitk.toml")+"id = \"billing\"\n")
 	mustOK(t, aitk(t, dir, "brain", "sync"))
-	if entries, _ := os.ReadDir(filepath.Join(v, "aitk", "Projects")); len(entries) != 1 {
-		t.Fatalf("setting [brain] id must keep the project's folder: %v", entries)
+	after := notes(t, v)
+	for k, n := range before {
+		if after[k] != n {
+			t.Fatalf("notes written under the old identity must stay as they were: %s", k)
+		}
 	}
-	if _, n := find(t, notes(t, v), "", "type: decision"); !strings.Contains(n, "aitk_repo: billing") {
-		t.Fatalf("the notes are taken over under the new identity:\n%s", n)
+}
+
+func TestBrainArchivesOnlyFromTheDefaultBranch(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	run(t, dir, "git", "checkout", "-qb", "feat")
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: Feature only\n\nText.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	run(t, dir, "git", "stash", "-qu")
+	run(t, dir, "git", "checkout", "-qb", "other", "main")
+	r := aitk(t, dir, "brain", "sync")
+	mustOK(t, r)
+	if _, n := find(t, notes(t, v), "", "type: decision"); !strings.Contains(n, "status: active") {
+		t.Fatalf("a branch other than the default must never archive notes:\n%s", n)
+	}
+	run(t, dir, "git", "checkout", "-q", "main")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	if _, n := find(t, notes(t, v), "", "type: decision"); !strings.Contains(n, "status: archived") {
+		t.Fatalf("the default branch archives what is gone:\n%s", n)
 	}
 }
 
@@ -538,7 +560,7 @@ func TestBrainRenamedProjectLeavesNoActiveCopy(t *testing.T) {
 		t.Fatalf("a project's own notes, in any folder, are never recalled as another project's: %s", r.stdout)
 	}
 	r := aitk(t, dir, "brain", "sync")
-	if !strings.Contains(r.stdout, "older copy of this project") {
+	if !strings.Contains(r.stdout, "also holds notes from this repository's history") {
 		t.Fatalf("sync must point out the old folder (and change nothing in it): %s", r.stdout)
 	}
 }
@@ -549,13 +571,15 @@ func TestBrainIdentitySurvivesAnUnrelatedMerge(t *testing.T) {
 	mustOK(t, aitk(t, dir, "brain", "connect", v))
 	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: X\n\nText.\n")
 	mustOK(t, aitk(t, dir, "brain", "sync"))
-	for i := 0; i < 6; i++ { // several imported histories: one of them sorts before ours
+	for i := 0; i < 3; i++ { // imported histories older than ours
 		b := fmt.Sprintf("imp%d", i)
 		run(t, dir, "git", "checkout", "-q", "--orphan", b)
 		run(t, dir, "git", "rm", "-rqf", "--cached", ".")
 		write(t, dir, b+".txt", b)
 		run(t, dir, "git", "add", b+".txt")
+		t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("2020-01-0%dT00:00:00Z", i+1)) // older than ours
 		run(t, dir, "git", "commit", "-qm", b)
+		os.Unsetenv("GIT_COMMITTER_DATE")
 		run(t, dir, "git", "checkout", "-qf", "main")
 		run(t, dir, "git", "merge", "-q", "--allow-unrelated-histories", "--no-edit", b)
 	}

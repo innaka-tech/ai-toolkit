@@ -18,6 +18,7 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/conv"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/doc"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/fsx"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/gitx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/handoff"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/knowledge"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
@@ -73,6 +74,7 @@ type SyncResult struct {
 	Conflicts []string `json:"conflicts"`
 	Withheld  []string `json:"withheld"`
 	Elsewhere []string `json:"elsewhere,omitempty"` // other folders with this repository's notes
+	Kept      int      `json:"kept,omitempty"`      // notes not archived because this is not the default branch
 	DryRun    bool     `json:"dry_run,omitempty"`
 }
 
@@ -160,9 +162,15 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 		}
 		res.Written = append(res.Written, n.Rel)
 	}
-	// Archive what aitk wrote before whose source is gone; never touch an edited note.
+	// Archive what aitk wrote before whose source is gone; never touch an edited note. Only the
+	// default branch decides what is gone: another branch (a task worktree) may just not have it.
+	onDefault := gitx.Branch(p.Root) == p.Config.DefaultBranch()
 	for id, olds := range existing.byID {
 		if want[id] {
+			continue
+		}
+		if !onDefault {
+			res.Kept += len(olds)
 			continue
 		}
 		for _, old := range olds {

@@ -100,7 +100,10 @@ func (a *app) brainCmd() *cobra.Command {
 				fmt.Fprintf(&b, "\nwithheld (secret-like text): %s", w)
 			}
 			for _, e := range r.Elsewhere {
-				fmt.Fprintf(&b, "\nolder copy of this project (renamed?): %s; delete it if it is not another project", e)
+				fmt.Fprintf(&b, "\nalso holds notes from this repository's history: %s (an old copy after a rename, or a project from the same starter: set [brain] id in each to tell them apart)", e)
+			}
+			if r.Kept > 0 {
+				fmt.Fprintf(&b, "\nnot archived: %d (only the default branch archives notes)", r.Kept)
 			}
 			data["elsewhere"] = r.Elsewhere
 		}
@@ -136,7 +139,7 @@ func (a *app) brainCmd() *cobra.Command {
 			warns = append(warns, "withheld for secret-like text: "+w)
 		}
 		for _, e := range r.Elsewhere {
-			warns = append(warns, "older copy of this project (renamed?): "+e+"; delete it if it is not another project")
+			warns = append(warns, "also holds notes from this repository's history: "+e+" (an old copy after a rename, or a project from the same starter: set [brain] id in each to tell them apart)")
 		}
 		return &result{data: r, human: b.String(), warnings: warns}, nil
 	})
