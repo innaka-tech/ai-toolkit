@@ -118,6 +118,8 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 	want := map[string]bool{}
 	for _, n := range keep {
 		want[n.ID] = true
+	}
+	for _, n := range keep {
 		text := render(n)
 		path := filepath.Join(root, filepath.FromSlash(n.Rel))
 		if !within(path, root) {
@@ -132,8 +134,15 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 			res.Unchanged++
 			continue
 		case err == nil && !clean(v, string(cur), n.ID):
-			res.Conflicts = append(res.Conflicts, n.Rel) // a person's file or edit: leave it
-			continue
+			// An unchanged note of this repository with another id (its id changed, its file name
+			// did not) is replaced; it is rebuilt from the repository if still wanted. Anything
+			// else is a person's file or edit: leave it.
+			f, ok := parseFront(normalize(string(cur)))
+			if !ok || f.Schema != Schema || !clean(v, string(cur), f.ID) {
+				res.Conflicts = append(res.Conflicts, n.Rel)
+				continue
+			}
+			existing.drop(f.ID, path)
 		case err != nil && !os.IsNotExist(err):
 			return nil, err
 		}
@@ -643,6 +652,17 @@ type existingNote struct {
 }
 
 type existingSet struct{ byID map[string][]existingNote }
+
+// drop forgets a note that is being replaced, so it is not archived after it was rewritten.
+func (e existingSet) drop(id, path string) {
+	olds := e.byID[id][:0:0]
+	for _, o := range e.byID[id] {
+		if !samePath(o.path, path) {
+			olds = append(olds, o)
+		}
+	}
+	e.byID[id] = olds
+}
 
 // scan finds the notes aitk wrote for this project. Files without aitk's frontmatter are a
 // person's own and are never touched.

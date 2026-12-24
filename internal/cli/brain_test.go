@@ -3,9 +3,9 @@ package cli
 import (
 	"fmt"
 	"os"
-	"slices"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -634,8 +634,8 @@ func TestBrainManySameNameProjectsKeepTheirOwnFolders(t *testing.T) {
 	}
 	// The first project's folder goes away: the others stay where they are.
 	before := keys(notes(t, v))
-	first, _ := find(t, notes(t, v), "", "aitk_repo: client-alpha")
-	os.RemoveAll(filepath.Join(v, filepath.Dir(filepath.Dir(first))))
+	first, _ := find(t, notes(t, v), "", "Chose client-alpha")
+	os.RemoveAll(filepath.Join(v, "aitk", "Projects", strings.Split(first, "/")[2]))
 	mustOK(t, aitk(t, dirs[1], "brain", "sync"))
 	for _, k := range keys(notes(t, v)) {
 		if !slices.Contains(before, k) {
@@ -657,5 +657,40 @@ func TestBrainSameNumberADRsNeverLeaveAStaleNote(t *testing.T) {
 		if strings.Contains(n, "redis") && strings.Contains(n, "status: active") {
 			t.Fatalf("the old decision must not stay active: %s", k)
 		}
+	}
+}
+
+func TestBrainANewIDAtTheSamePathReplacesTheNote(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0003-cache.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Cache layer\n\nUse redis.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	write(t, dir, "docs/adr/0003-queue.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Queue\n\nUse a queue.\n")
+	for i := 0; i < 2; i++ {
+		r := aitk(t, dir, "brain", "sync")
+		mustOK(t, r)
+		d := r.env["data"].(map[string]any)
+		if c, _ := d["conflicts"].([]any); len(c) != 0 {
+			t.Fatalf("a note aitk wrote whose id changed is replaced, not reported as edited: %v", c)
+		}
+		if _, n := find(t, notes(t, v), "", "redis"); !strings.Contains(n, "status: active") {
+			t.Fatalf("the current decision must stay active after sync %d:\n%s", i+1, n)
+		}
+	}
+}
+
+func TestBrainANewIDNeverReplacesAnEditedNote(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0003-cache.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Cache layer\n\nUse redis.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	k, n := find(t, notes(t, v), "", "redis")
+	write(t, v, k, n+"\nMy own note.\n")
+	write(t, dir, "docs/adr/0003-queue.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Queue\n\nUse a queue.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	if !strings.Contains(read(t, v, k), "My own note.") {
+		t.Fatal("a note a person edited must never be replaced")
 	}
 }
