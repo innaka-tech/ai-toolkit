@@ -30,9 +30,10 @@ func (a *app) brainCmd() *cobra.Command {
 		if perr == nil {
 			root = p.Root
 		}
-		dir, err := filepath.Abs(strings.TrimSpace(args[0]))
-		if strings.HasPrefix(strings.TrimSpace(args[0]), "~") {
-			dir, err = args[0], nil
+		arg := strings.TrimSpace(args[0])
+		dir, err := filepath.Abs(arg)
+		if strings.HasPrefix(arg, "~") {
+			dir, err = arg, nil
 		}
 		if err != nil {
 			return nil, err
@@ -98,6 +99,10 @@ func (a *app) brainCmd() *cobra.Command {
 			for _, w := range r.Withheld {
 				fmt.Fprintf(&b, "\nwithheld (secret-like text): %s", w)
 			}
+			for _, e := range r.Elsewhere {
+				fmt.Fprintf(&b, "\nolder copy of this project (renamed?): %s; delete it if it is not another project", e)
+			}
+			data["elsewhere"] = r.Elsewhere
 		}
 		return &result{data: data, human: b.String()}, nil
 	})
@@ -129,6 +134,9 @@ func (a *app) brainCmd() *cobra.Command {
 		}
 		for _, w := range r.Withheld {
 			warns = append(warns, "withheld for secret-like text: "+w)
+		}
+		for _, e := range r.Elsewhere {
+			warns = append(warns, "older copy of this project (renamed?): "+e+"; delete it if it is not another project")
 		}
 		return &result{data: r, human: b.String(), warnings: warns}, nil
 	})

@@ -6,7 +6,7 @@ profile: standard
 tags:
   - feature
 created: "2026-12-24T12:41:09Z"
-updated: "2026-12-24T13:20:24Z"
+updated: "2026-12-24T13:29:50Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -29,11 +29,16 @@ review:
       at: "2026-12-24T13:18:10Z"
       findings: 2
       tree: 6fb702c2bb4b9eeb38c2decb4441912fea5a762fb6598d100e7220bf720aedd9
+    - "n": 4
+      by: claude-code
+      at: "2026-12-24T13:26:12Z"
+      findings: 4
+      tree: 652a11aea5b5dbc5dfaf4a61b8ef4baa6518cfda2ec2dfd3a3985fcd68693ba9
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 67081
+    duration_ms: 70124
     summary: |-
       …it/v2/internal/fsx	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
@@ -42,12 +47,12 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.878s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.742s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.505s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.463s
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.621s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.589s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
@@ -64,8 +69,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-24T13:20:24Z"
-    tree: 652a11aea5b5dbc5dfaf4a61b8ef4baa6518cfda2ec2dfd3a3985fcd68693ba9
+    at: "2026-12-24T13:29:50Z"
+    tree: f3c919a1505af977d42bb112a01b16e37341ca4e0289e0d55ca9b8263020a4b4
 ---
 
 ## Objective

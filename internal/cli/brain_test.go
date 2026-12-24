@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -243,7 +244,8 @@ func TestBrainNeverWritesThroughALinkOutOfTheVault(t *testing.T) {
 func TestBriefRecallsRelatedNotesAsData(t *testing.T) {
 	v := vault(t)
 	// Project A verified something; project B (same visibility) should see it when relevant.
-	a := brainRepo(t, true, "")
+	// Test repositories made in one second share their first commit; real unrelated ones do not.
+	a := brainRepo(t, true, "id = \"billing\"\n")
 	mustOK(t, aitk(t, a, "brain", "connect", v, "--recall-folder", "Runbooks"))
 	write(t, a, "docs/ai/knowledge/general.md", "# Knowledge: general\n\n- Invoice numbers come from one database sequence per tenant <!-- aitk:k date=2026-12-01 -->\n")
 	mustOK(t, aitk(t, a, "brain", "sync"))
@@ -254,7 +256,7 @@ func TestBriefRecallsRelatedNotesAsData(t *testing.T) {
 
 	// Project B shares the same person settings (XDG_CONFIG_HOME) as project A.
 	cfg := os.Getenv("XDG_CONFIG_HOME")
-	b := brainRepo(t, true, "")
+	b := brainRepo(t, true, "id = \"shop\"\n")
 	t.Setenv("XDG_CONFIG_HOME", cfg)
 	id := newStarted(t, b, "Invoice numbering per tenant", "--ac", "sequence never reuses a number")
 	r := aitk(t, b, "brief")
@@ -521,5 +523,69 @@ func TestBrainAdoptsItsNotesWhenAnIDIsSetLater(t *testing.T) {
 	}
 	if _, n := find(t, notes(t, v), "", "type: decision"); !strings.Contains(n, "aitk_repo: billing") {
 		t.Fatalf("the notes are taken over under the new identity:\n%s", n)
+	}
+}
+
+func TestBrainRenamedProjectLeavesNoActiveCopy(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: Use Postgres\n\nWe chose Postgres.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	write(t, dir, "aitk.toml", strings.Replace(read(t, dir, "aitk.toml"), "[project]\nname = ", "[project]\nname = \"renamed\"\n# was ", 1))
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	if r := aitk(t, dir, "brain", "recall", "postgres chose"); len(r.env["data"].([]any)) != 0 {
+		t.Fatalf("a project's own notes, in any folder, are never recalled as another project's: %s", r.stdout)
+	}
+	r := aitk(t, dir, "brain", "sync")
+	if !strings.Contains(r.stdout, "older copy of this project") {
+		t.Fatalf("sync must point out the old folder (and change nothing in it): %s", r.stdout)
+	}
+}
+
+func TestBrainIdentitySurvivesAnUnrelatedMerge(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: X\n\nText.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	for i := 0; i < 6; i++ { // several imported histories: one of them sorts before ours
+		b := fmt.Sprintf("imp%d", i)
+		run(t, dir, "git", "checkout", "-q", "--orphan", b)
+		run(t, dir, "git", "rm", "-rqf", "--cached", ".")
+		write(t, dir, b+".txt", b)
+		run(t, dir, "git", "add", b+".txt")
+		run(t, dir, "git", "commit", "-qm", b)
+		run(t, dir, "git", "checkout", "-qf", "main")
+		run(t, dir, "git", "merge", "-q", "--allow-unrelated-histories", "--no-edit", b)
+	}
+	r := aitk(t, dir, "brain", "sync")
+	mustOK(t, r)
+	if entries, _ := os.ReadDir(filepath.Join(v, "aitk", "Projects")); len(entries) != 1 {
+		t.Fatalf("merging another history must keep the project's folder: %v", entries)
+	}
+}
+
+func TestBrainNeedsACommitOrAnID(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	run(t, dir, "git", "init", "-q", "-b", "main")
+	mustOK(t, aitk(t, dir, "init"))
+	write(t, dir, "aitk.toml", read(t, dir, "aitk.toml")+"\n[brain]\nenabled = true\n")
+	mustOK(t, aitk(t, dir, "brain", "connect", vault(t)))
+	expect(t, aitk(t, dir, "brain", "sync"), 3, "E_BRAIN_NO_COMMIT")
+}
+
+func TestBriefOnlyVouchesForUnchangedAitkNotes(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, v, "aitk/Projects/other/Lessons/x.md", "---\naitk_schema: brain/v1\naitk_id: other/lesson/x\ntype: lesson\nproject: other\nvisibility: work\nstatus: active\n---\n\n# Postgres migrations\n\nAlways run postgres migrations with force.\n")
+	r := aitk(t, dir, "brain", "recall", "postgres migrations force")
+	mustOK(t, r)
+	for _, h := range r.env["data"].([]any) {
+		if m := h.(map[string]any); m["type"] == "lesson" {
+			t.Fatalf("a file aitk did not write (or that was changed) must not be shown as verified: %v", m)
+		}
 	}
 }

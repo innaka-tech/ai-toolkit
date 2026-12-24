@@ -72,6 +72,7 @@ type SyncResult struct {
 	Moved     []string `json:"moved,omitempty"`
 	Conflicts []string `json:"conflicts"`
 	Withheld  []string `json:"withheld"`
+	Elsewhere []string `json:"elsewhere,omitempty"` // other folders with this repository's notes
 	DryRun    bool     `json:"dry_run,omitempty"`
 }
 
@@ -170,9 +171,50 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 			}
 		}
 	}
+	// This repository's notes in another folder (the project was renamed): reported, never
+	// changed, since repositories that share history look the same without [brain] id.
+	res.Elsewhere = elsewhere(v, root)
 	sort.Strings(res.Archived)
 	sort.Strings(res.Conflicts)
 	return res, nil
+}
+
+// elsewhere lists the other project folders that hold unchanged notes of this repository.
+func elsewhere(v *Vault, root string) []string {
+	projects := filepath.Dir(root)
+	entries, err := os.ReadDir(projects)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		dir := filepath.Join(projects, e.Name())
+		if !e.IsDir() || samePath(dir, root) || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		found, seen := false, 0
+		filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || found {
+				return filepath.SkipAll
+			}
+			if seen++; seen > maxFiles {
+				return filepath.SkipAll
+			}
+			if d.IsDir() || !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
+				return nil
+			}
+			if b, err := os.ReadFile(path); err == nil {
+				if f, ok := parseFront(normalize(string(b))); ok && f.Schema == Schema && v.ours(f.Repo) && clean(v, string(b), f.ID) {
+					found = true
+				}
+			}
+			return nil
+		})
+		if found {
+			out = append(out, "aitk/Projects/"+e.Name())
+		}
+	}
+	return out
 }
 
 // archive marks a note whose source is gone as archived, unless a person edited it.
@@ -367,10 +409,20 @@ func collect(p *project.Project, v *Vault) []*note {
 			n.Date = t.Updated[:10]
 		}
 		n.Tags = tags(v.Project, Blocker)
-		n.Rel = "Blockers/" + strings.ToLower(t.ID) + ".md"
+		n.Rel = "Blockers/" + safeName(strings.ToLower(t.ID)) + ".md"
 		out = append(out, n)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Rel < out[j].Rel })
+	// Two items that shorten to the same file name each keep their own note.
+	seenRel := map[string]bool{}
+	for _, n := range out {
+		key := strings.ToLower(n.Rel)
+		if seenRel[key] {
+			sum := sha256.Sum256([]byte(n.ID))
+			n.Rel = strings.TrimSuffix(n.Rel, ".md") + "-" + hex.EncodeToString(sum[:])[:6] + ".md"
+		}
+		seenRel[strings.ToLower(n.Rel)] = true
+	}
 	return out
 }
 
@@ -451,7 +503,7 @@ func tags(proj, typ string, extra ...string) []string {
 
 // secretIn returns the first secret rule a note's text trips, or "".
 func secretIn(n *note) string {
-	all := strings.Join([]string{n.Title, n.Body, n.Task, n.Source, n.State, strings.Join(n.Tags, " "), n.Raw}, "\n")
+	all := strings.Join([]string{n.Title, n.Body, n.Task, n.Source, n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
 	for i, l := range strings.Split(all, "\n") {
 		if f := secrets.ScanLine(n.Rel, i+1, l); len(f) > 0 {
 			return f[0].Rule

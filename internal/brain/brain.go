@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -88,10 +89,10 @@ func expandHome(p string) string {
 
 // Vault is a connected, usable vault for one project.
 type Vault struct {
-	Dir        string // the vault folder, symlinks resolved
-	Project    string // the project's folder name below aitk/Projects/
-	Repo       string // the repository's identity: [brain] id, else its first commit
-	Alias      string // with [brain] id: the first commit, so notes written before the id are taken over
+	Dir        string          // the vault folder, symlinks resolved
+	Project    string          // the project's folder name below aitk/Projects/
+	Repo       string          // the repository's identity: [brain] id, else its first commit
+	Aliases    map[string]bool // every root commit: notes written under an earlier identity are taken over
 	Visibility string
 	Recall     int
 	Folders    []string // vault folders whose hand-written notes may be recalled
@@ -118,11 +119,11 @@ func Open(p *project.Project) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	repo, alias, err := identity(p)
+	repo, aliases, err := identity(p)
 	if err != nil {
 		return nil, err
 	}
-	v := &Vault{Dir: dir, Repo: repo, Alias: alias, Visibility: p.Config.BrainVisibility(), Recall: p.Config.BrainRecall(), Folders: pc.RecallFolders}
+	v := &Vault{Dir: dir, Repo: repo, Aliases: aliases, Visibility: p.Config.BrainVisibility(), Recall: p.Config.BrainRecall(), Folders: pc.RecallFolders}
 	v.Project = folderFor(v, projectFolder(p))
 	return v, nil
 }
@@ -167,46 +168,75 @@ func within(path, base string) bool {
 
 // identity names the repository the same way in every clone and worktree, whatever its remotes:
 // [brain] id when the owner set one (repositories that share history, a shallow clone), else its
-// first commit (the oldest root, if several). With an id, the first commit is the alias that lets
-// the project take over the notes it wrote before. A shallow clone has no first commit to read:
-// its boundary would look like one and change with every fetch.
-func identity(p *project.Project) (repo, alias string, err error) {
+// first commit (the oldest root by date). Every root commit is an alias, so notes written under an
+// earlier identity (before the id was set, before an unrelated history was merged) are taken
+// over. A shallow clone has no first commit to read: its boundary would look like one and change
+// with every fetch; a repository without commits has none yet.
+func identity(p *project.Project) (repo string, aliases map[string]bool, err error) {
 	shallow := false
 	if out, err := gitx.Run(p.Root, "rev-parse", "--is-shallow-repository"); err == nil && strings.TrimSpace(out) == "true" {
 		shallow = true
 	}
-	root := ""
+	var roots []string
 	if !shallow {
-		root = firstCommit(p.Root)
+		roots = rootCommits(p.Root)
+	}
+	aliases = map[string]bool{}
+	for _, r := range roots {
+		aliases[r] = true
 	}
 	if id := strings.TrimSpace(p.Config.Brain.ID); id != "" {
-		return id, root, nil
+		return id, aliases, nil
 	}
-	if shallow {
-		return "", "", apperr.New("E_BRAIN_SHALLOW", apperr.ExitGate, "git fetch --unshallow, or set [brain] id = \"<name>\" in aitk.toml",
+	switch {
+	case shallow:
+		return "", nil, apperr.New("E_BRAIN_SHALLOW", apperr.ExitGate, "git fetch --unshallow, or set [brain] id = \"<name>\" in aitk.toml",
 			"this is a shallow clone: its first commit, which identifies the project in the vault, is not here")
+	case len(roots) == 0:
+		return "", nil, apperr.New("E_BRAIN_NO_COMMIT", apperr.ExitGate, "commit first, or set [brain] id = \"<name>\" in aitk.toml",
+			"this repository has no commit yet to identify it in the vault")
 	}
-	return root, "", nil
+	return roots[0], aliases, nil
 }
 
-func firstCommit(dir string) string {
-	out, err := gitx.Run(dir, "rev-list", "--max-parents=0", "HEAD")
+// rootCommits lists the root commits, oldest first (by commit date, then hash), shortened.
+func rootCommits(dir string) []string {
+	out, err := gitx.Run(dir, "log", "--max-parents=0", "--format=%ct %H", "HEAD")
 	if err != nil {
-		return ""
+		return nil
 	}
-	roots := strings.Fields(out)
-	if len(roots) == 0 {
-		return ""
+	type root struct {
+		at   int64
+		hash string
 	}
-	sort.Strings(roots)
-	if len(roots[0]) > 12 {
-		return roots[0][:12]
+	var rs []root
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		f := strings.Fields(l)
+		if len(f) != 2 {
+			continue
+		}
+		at, _ := strconv.ParseInt(f[0], 10, 64)
+		h := f[1]
+		if len(h) > 12 {
+			h = h[:12]
+		}
+		rs = append(rs, root{at, h})
 	}
-	return roots[0]
+	sort.Slice(rs, func(i, j int) bool {
+		if rs[i].at != rs[j].at {
+			return rs[i].at < rs[j].at
+		}
+		return rs[i].hash < rs[j].hash
+	})
+	out2 := make([]string, len(rs))
+	for i, r := range rs {
+		out2[i] = r.hash
+	}
+	return out2
 }
 
 // ours reports whether a note's aitk_repo is this repository's.
-func (v *Vault) ours(repo string) bool { return repo == v.Repo || (v.Alias != "" && repo == v.Alias) }
+func (v *Vault) ours(repo string) bool { return repo != "" && (repo == v.Repo || v.Aliases[repo]) }
 
 // folderFor keeps the project's name as its folder, unless aitk notes of another repository with
 // the same name are already there: then the name gets this repository's identity as a suffix.
@@ -252,7 +282,7 @@ func projectFolder(p *project.Project) string {
 		name = filepath.Base(p.Root)
 	}
 	if s := project.Slug(name, 60); s != "" {
-		return s
+		return safeName(s)
 	}
 	return "project"
 }
@@ -273,4 +303,15 @@ func Auto(p *project.Project) []string {
 		return []string{"2nd brain not synced: " + err.Error() + " (then: aitk brain sync)"}
 	}
 	return r.Notes()
+}
+
+// safeName keeps a file or folder name usable on Windows, which reserves device names.
+func safeName(s string) string {
+	base, _, _ := strings.Cut(strings.ToLower(s), ".")
+	switch base {
+	case "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+		"lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9":
+		return s + "_"
+	}
+	return s
 }

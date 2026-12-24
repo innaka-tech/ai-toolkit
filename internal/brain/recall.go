@@ -102,12 +102,17 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 			}
 			f, aitkNote := parseFront(text)
 			aitkNote = aitkNote && f.Schema == Schema
+			// aitk vouches only for a note it wrote and nobody changed since.
+			verified := aitkNote && f.Hash != "" && rehash(text) == text
+			if aitkNote && v.ours(f.Repo) {
+				return nil // this repository's own notes, in any folder, are never another project's
+			}
 			switch {
-			case manualFrom == "" && !aitkNote:
-				return nil // only aitk's notes below aitk/Projects/
-			case aitkNote:
+			case manualFrom == "" && !verified:
+				return nil // below aitk/Projects/ only aitk's unchanged notes
+			case verified:
 				// This project's own notes: its folder, written from this repository.
-				own := f.Project == v.Project && (v.ours(f.Repo) || f.Repo == "" || v.Repo == "")
+				own := f.Project == v.Project && f.Repo == ""
 				if own || f.Visibility != v.Visibility || f.Status != "active" || f.Type == Sessions || f.Type == Index {
 					return nil
 				}
