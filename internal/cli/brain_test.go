@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"slices"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -610,6 +611,51 @@ func TestBriefOnlyVouchesForUnchangedAitkNotes(t *testing.T) {
 	for _, h := range r.env["data"].([]any) {
 		if m := h.(map[string]any); m["type"] == "lesson" {
 			t.Fatalf("a file aitk did not write (or that was changed) must not be shown as verified: %v", m)
+		}
+	}
+}
+
+func TestBrainManySameNameProjectsKeepTheirOwnFolders(t *testing.T) {
+	v := vault(t)
+	cfg := t.TempDir()
+	var dirs []string
+	for _, id := range []string{"client-alpha", "client-beta", "client-gamma"} {
+		d := brainRepo(t, true, "id = \""+id+"\"\n")
+		t.Setenv("XDG_CONFIG_HOME", cfg)
+		write(t, d, "aitk.toml", strings.Replace(read(t, d, "aitk.toml"), "[project]\nname = ", "[project]\nname = \"api\"\n# was ", 1))
+		write(t, d, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: Chose "+id+"\n\nText.\n")
+		mustOK(t, aitk(t, d, "brain", "connect", v))
+		r := aitk(t, d, "brain", "sync")
+		mustOK(t, r)
+		if c := r.env["data"].(map[string]any)["conflicts"]; c != nil && len(c.([]any)) != 0 {
+			t.Fatalf("%s must get a folder of its own: %v", id, c)
+		}
+		dirs = append(dirs, d)
+	}
+	// The first project's folder goes away: the others stay where they are.
+	before := keys(notes(t, v))
+	first, _ := find(t, notes(t, v), "", "aitk_repo: client-alpha")
+	os.RemoveAll(filepath.Join(v, filepath.Dir(filepath.Dir(first))))
+	mustOK(t, aitk(t, dirs[1], "brain", "sync"))
+	for _, k := range keys(notes(t, v)) {
+		if !slices.Contains(before, k) {
+			t.Fatalf("a project must keep its folder when another one goes away: new %s", k)
+		}
+	}
+}
+
+func TestBrainSameNumberADRsNeverLeaveAStaleNote(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0003-cache.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Cache layer\n\nUse redis.\n")
+	write(t, dir, "docs/adr/0003-queue.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Queue\n\nUse a queue.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	write(t, dir, "docs/adr/0003-cache.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Cache layer v2\n\nUse valkey.\n")
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+	for k, n := range notes(t, v) {
+		if strings.Contains(n, "redis") && strings.Contains(n, "status: active") {
+			t.Fatalf("the old decision must not stay active: %s", k)
 		}
 	}
 }

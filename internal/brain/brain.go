@@ -6,6 +6,8 @@
 package brain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"os"
@@ -194,23 +196,37 @@ func identity(p *project.Project) (string, error) {
 func (v *Vault) ours(repo string) bool { return repo != "" && repo == v.Repo }
 
 // folderFor keeps the project's name as its folder, unless aitk notes of another repository with
-// the same name are already there: then the name gets this repository's identity as a suffix.
+// the same name are already there: then the name gets this repository's identity as a suffix. A
+// folder that already holds this repository's notes is kept, so a project never moves when
+// another one's folder goes away.
 func folderFor(v *Vault, name string) string {
-	if v.Repo == "" || !otherRepoIn(filepath.Join(v.Dir, "aitk", "Projects", name), v) {
+	if v.Repo == "" {
 		return name
 	}
-	suffix := v.Repo
-	if len(suffix) > 6 {
-		suffix = suffix[:6]
+	id := project.Slug(v.Repo, 40)
+	sum := sha256.Sum256([]byte(v.Repo))
+	candidates := []string{name, name + "-" + id, name + "-" + id + "-" + hex.EncodeToString(sum[:])[:6]}
+	free := ""
+	for _, c := range candidates {
+		ours, other := whoIn(filepath.Join(v.Dir, "aitk", "Projects", c), v)
+		if ours && !other {
+			return c
+		}
+		if !other && free == "" {
+			free = c
+		}
 	}
-	return name + "-" + project.Slug(suffix, 12)
+	if free == "" {
+		return candidates[len(candidates)-1]
+	}
+	return free
 }
 
-// otherRepoIn reports whether a folder holds an aitk note written from another repository.
-func otherRepoIn(dir string, v *Vault) bool {
-	found, seen := false, 0
+// whoIn reports whether a folder holds aitk notes of this repository and of another one.
+func whoIn(dir string, v *Vault) (ours, other bool) {
+	seen := 0
 	filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || found {
+		if err != nil || other {
 			return filepath.SkipAll
 		}
 		if seen++; seen > maxFiles {
@@ -219,16 +235,20 @@ func otherRepoIn(dir string, v *Vault) bool {
 		if d.IsDir() || !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
 			return nil
 		}
-		b, err := os.ReadFile(path)
+		b, err := readCapped(path)
 		if err != nil {
 			return nil
 		}
-		if f, ok := parseFront(normalize(string(b))); ok && f.Schema == Schema && f.Repo != "" && !v.ours(f.Repo) {
-			found = true
+		if f, ok := parseFront(normalize(string(b))); ok && f.Schema == Schema && f.Repo != "" {
+			if v.ours(f.Repo) {
+				ours = true
+			} else {
+				other = true
+			}
 		}
 		return nil
 	})
-	return found
+	return ours, other
 }
 
 func projectFolder(p *project.Project) string {
@@ -269,4 +289,12 @@ func safeName(s string) string {
 		return s + "_"
 	}
 	return s
+}
+
+// readCapped reads a file only if it is no larger than a note can reasonably be.
+func readCapped(path string) ([]byte, error) {
+	if fi, err := os.Stat(path); err != nil || fi.Size() > maxFileSize {
+		return nil, fs.ErrInvalid
+	}
+	return os.ReadFile(path)
 }

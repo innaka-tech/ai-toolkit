@@ -420,6 +420,18 @@ func collect(p *project.Project, v *Vault) []*note {
 		n.Rel = "Blockers/" + safeName(strings.ToLower(t.ID)) + ".md"
 		out = append(out, n)
 	}
+	// Two sources with one id (two ADRs numbered alike on parallel branches, standards whose names
+	// slug alike) each get an id of their own, from their source file, whatever their order.
+	ids := map[string]int{}
+	for _, n := range out {
+		ids[n.ID]++
+	}
+	for _, n := range out {
+		if ids[n.ID] > 1 {
+			sum := sha256.Sum256([]byte(n.Source))
+			n.ID += "-" + hex.EncodeToString(sum[:])[:6]
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Rel < out[j].Rel })
 	// Two items that shorten to the same file name each keep their own note.
 	seenRel := map[string]bool{}
