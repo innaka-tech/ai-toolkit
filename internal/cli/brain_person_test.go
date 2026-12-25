@@ -161,6 +161,8 @@ func TestBrainImport(t *testing.T) {
 		"Env.md":     "# Staging\n\nDB_PASSWORD=Zk3qP9vLx7Rt2WmB\n",
 		"Compose.md": "# Staging\n\n- DB_PASSWORD: Zk3qP9vLx7Rt2WmB\n",
 		"Allow.md":   "# Staging\n\nexample aitk:allow-secret\n" + token + "\n",
+		"Mac.md":     "# Staging\r\rDB_PASSWORD=Zk3qP9vLx7Rt2WmB\r",
+		"Sep.md":     "# Staging\n\nsee\u2028DB_PASSWORD=Zk3qP9vLx7Rt2WmB\n",
 	} {
 		write(t, v, name, body)
 		expect(t, aitk(t, dir, "brain", "import", name), 3, "E_SECRET") // not even in a preview
@@ -237,40 +239,68 @@ func TestBrainPromoteReportsOrphansAndKeepsPersonsFiles(t *testing.T) {
 		t.Fatalf("the list shows both: %v", s)
 	}
 
-	// A renamed project keeps its one copy.
+	// Another branch may just not have the note: only the default branch calls it an orphan.
+	run(t, dir, "git", "checkout", "-q", "-b", "feat")
+	if s := states(t, dir); s[old] != "" {
+		t.Fatalf("no orphans off the default branch: %v", s)
+	}
+	run(t, dir, "git", "checkout", "-q", "main")
+
+	// A copy from another project name (a rename, or a project of the same starter) is never
+	// replaced without the person.
 	copyPath := data(r)["path"].(string)
-	write(t, dir, "aitk.toml", strings.Replace(read(t, dir, "aitk.toml"), "[project]\nname = ", "[project]\nname = \"renamed\"\n# was ", 1))
-	if s := states(t, dir); s[fixed] != "outdated" {
-		t.Fatalf("a rename does not lose the copy: %v", s)
+	before := read(t, v, copyPath)
+	cfg := read(t, dir, "aitk.toml")
+	write(t, dir, "aitk.toml", strings.Replace(cfg, "[project]\nname = ", "[project]\nname = \"renamed\"\n# was ", 1))
+	if s := states(t, dir); s[fixed] != "renamed" {
+		t.Fatalf("the list says where the copy is from: %v", s)
 	}
 	r = aitk(t, dir, "brain", "promote", copyPath) // the path the list shows works too
-	mustOK(t, r)
-	if data(r)["path"] != copyPath || !strings.Contains(warnings(r), "this replaces the copy promoted from") {
-		t.Fatalf("one copy, replaced and said: %s", r.stdout)
+	expect(t, r, 3, "E_BRAIN_EDITED")
+	if !strings.Contains(r.stdout, "set [brain] id") || read(t, v, copyPath) != before {
+		t.Fatalf("nothing is replaced, and the fix fits: %s", r.stdout)
 	}
+	write(t, dir, "aitk.toml", cfg)
 
-	// A person's own files below aitk/Global stay.
+	// An edited heading is still that copy.
+	write(t, v, copyPath, strings.Replace(before, "# Wait 50", "# My wait 50", 1))
+	if s := states(t, dir); s[fixed] != "edited" {
+		t.Fatalf("edited: %v", s)
+	}
+	expect(t, aitk(t, dir, "brain", "promote", fixed), 3, "E_BRAIN_EDITED")
+	write(t, v, copyPath, before)
+
+	// A person's own copy of the note stays, and never wins over the current text.
 	adr := func(title string) {
 		write(t, dir, "docs/adr/0001-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0001: "+title+"\n\nBecause.\n")
 	}
-	adr("Use queues")
+	adr("Old queue retries")
 	r = aitk(t, dir, "brain", "promote", "decision/adr-0001")
 	mustOK(t, r)
-	first := data(r)["path"].(string)
-	write(t, v, "aitk/Global/Mine/keep.md", read(t, v, first))
-	adr("Use durable queues")
-	r = aitk(t, dir, "brain", "promote", "decision/adr-0001")
-	mustOK(t, r)
-	read(t, v, first)
-	read(t, v, "aitk/Global/Mine/keep.md")
-	if !strings.Contains(warnings(r), "Mine/keep.md") {
-		t.Fatalf("copies that stay are named: %s", r.stdout)
-	}
 	target := data(r)["path"].(string)
-	write(t, v, target, "# my own file\n")
-	expect(t, aitk(t, dir, "brain", "promote", "decision/adr-0001"), 3, "E_BRAIN_EDITED")
-	if read(t, v, target) != "# my own file\n" {
-		t.Fatal("a person's file is never overwritten")
+	write(t, v, "aitk/Global/Archive/mine.md", read(t, v, target))
+	adr("New queue retries")
+	if r := aitk(t, dir, "brain", "promote", "decision/adr-0001", "--dry-run"); data(r)["state"] != "outdated" {
+		t.Fatalf("a dry run shows the state as it is: %s", r.stdout)
+	}
+	r = aitk(t, dir, "brain", "promote", "decision/adr-0001")
+	mustOK(t, r)
+	if data(r)["path"] != target || !strings.Contains(read(t, v, "aitk/Global/Archive/mine.md"), "Old queue") {
+		t.Fatalf("one file per note, the person's copy untouched: %s", r.stdout)
+	}
+	personal := brainRepo(t, true, "id = \"blog\"\nvisibility = \"personal\"\n")
+	mustOK(t, aitk(t, personal, "brain", "connect", v))
+	if out := aitk(t, personal, "brain", "recall", "queue retries").stdout; !strings.Contains(out, "New queue") || strings.Contains(out, "Old queue") {
+		t.Fatalf("only the current text is recalled: %s", out)
+	}
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	asPerson(t)
+	for name, text := range map[string]string{"a person's file": "# my own file\n", "another note": before} {
+		write(t, v, target, text)
+		expect(t, aitk(t, dir, "brain", "promote", "decision/adr-0001"), 3, "E_BRAIN_EDITED")
+		if read(t, v, target) != text {
+			t.Fatalf("%s is never overwritten", name)
+		}
 	}
 }
 

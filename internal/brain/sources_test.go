@@ -241,13 +241,14 @@ func TestOneFindingCannotCarryFields(t *testing.T) {
 }
 
 func TestPromotedNotesHaveTheirOwnLimit(t *testing.T) {
-	v := vaultWith(t, &note{front: front{Type: Lesson}, Title: "Unrelated", Body: "Nothing."})
+	other := func() *note { return &note{front: front{Type: Lesson}, Title: "Unrelated", Body: "Nothing."} }
+	v := vaultWith(t, other(), other(), other())
 	n := &note{front: front{Schema: Schema, ID: "x/lesson/1", Repo: "third", Type: Lesson, Project: "x", Visibility: everywhere, Status: "active"}, Title: "Ledger posting", Body: "Rows."}
-	f := filepath.Join(v.globalDir(), "a.md")
+	f := filepath.Join(v.globalDir(), filepath.FromSlash(globalRel(n.front, n.Title)))
 	os.MkdirAll(filepath.Dir(f), 0o755)
 	os.WriteFile(f, []byte(render(n)), 0o644)
 	old := walkLimit
-	walkLimit = 2
+	walkLimit = 3 // aitk/Global, its folder, the note
 	defer func() { walkLimit = old }()
 	if got := Recall(v, "ledger posting", 5); len(got) != 1 {
 		t.Fatalf("a full aitk/Projects does not hide promoted notes: %v", got)

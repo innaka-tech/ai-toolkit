@@ -14,6 +14,7 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/apperr"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/doc"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/fsx"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/gitx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/knowledge"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/secrets"
@@ -29,15 +30,13 @@ func (v *Vault) globalDir() string { return filepath.Join(v.Dir, "aitk", "Global
 
 // Promotion is a note a person can promote, or did.
 type Promotion struct {
-	ID     string `json:"id"` // lesson/…, rule/… or decision/…, without the project
-	Type   string `json:"type"`
-	Title  string `json:"title"`
-	State  string `json:"state,omitempty"` // of its copy in aitk/Global; empty: there is none
-	Path   string `json:"path,omitempty"`  // of that copy, relative to the vault
-	Moved  string `json:"moved_from,omitempty"`
-	DryRun bool   `json:"dry_run,omitempty"`
-	// Written says that this call wrote (in a dry run: would write) the copy.
-	Written  bool     `json:"written,omitempty"`
+	ID       string   `json:"id"` // lesson/…, rule/… or decision/…, without the project
+	Type     string   `json:"type"`
+	Title    string   `json:"title"`
+	State    string   `json:"state,omitempty"` // of its copy in aitk/Global; empty: there is none
+	Path     string   `json:"path,omitempty"`  // of that copy, relative to the vault
+	DryRun   bool     `json:"dry_run,omitempty"`
+	Written  bool     `json:"written,omitempty"` // this call wrote (in a dry run: would write) the copy
 	Warnings []string `json:"-"`
 }
 
@@ -46,16 +45,9 @@ const (
 	Promoted = "promoted"
 	Outdated = "outdated" // the repository changed since: promote again
 	Edited   = "edited"   // by a person: neither recalled nor overwritten
+	Renamed  = "renamed"  // from this repository under another project name, or from the same starter
 	Orphan   = "orphan"   // nothing in the repository matches it any more (a lesson's id follows its text)
 )
-
-type globalCopy struct {
-	path  string
-	text  string
-	front front
-	title string
-	clean bool
-}
 
 // shortID is a note's id without the project, which a rename changes.
 func shortID(id string) string {
@@ -63,13 +55,32 @@ func shortID(id string) string {
 	return short
 }
 
-// globalCopies finds this repository's notes below aitk/Global, whatever the project was called.
-func globalCopies(v *Vault) (map[string][]globalCopy, error) {
+// globalRel is the one place of a promoted note below aitk/Global. A decision or rule keeps it
+// when its title changes, so promoting again rewrites the file and never has to move or delete
+// one. The same note anywhere else is a person's own copy: it is neither recalled nor touched.
+func globalRel(f front, title string) string {
+	id := shortID(f.ID)
+	sum := sha256.Sum256([]byte(f.Repo + "\n" + id))
+	_, name, _ := strings.Cut(id, "/")
+	if f.Type == Lesson { // its id is a hash; its title says more
+		name = title
+	}
+	return map[string]string{Lesson: "Lessons/", Rule: "Rules/", Decision: "Decisions/"}[f.Type] + slugOr(name, "note") + "-" + hex.EncodeToString(sum[:])[:6] + ".md"
+}
+
+type globalCopy struct {
+	path, text, title string
+	front             front
+	clean             bool
+}
+
+// globalCopies finds this repository's promoted notes, by id without the project.
+func globalCopies(v *Vault) (map[string]globalCopy, error) {
 	root := v.globalDir()
 	if err := noLinks(v, root); err != nil {
 		return nil, err
 	}
-	out := map[string][]globalCopy{}
+	out := map[string]globalCopy{}
 	err := filepath.WalkDir(root, func(at string, d fs.DirEntry, err error) error {
 		if os.IsNotExist(err) {
 			return nil
@@ -94,10 +105,26 @@ func globalCopies(v *Vault) (map[string][]globalCopy, error) {
 		}
 		_, body, _ := doc.Split(text)
 		title, _ := titleAndBody(body, d.Name())
-		out[shortID(f.ID)] = append(out[shortID(f.ID)], globalCopy{path: at, text: text, front: f, title: clip(title, 300), clean: clean(v, text, f.ID)})
+		// The folder and the end of the name, not the title: an edited heading is still that copy.
+		own := filepath.Join(root, filepath.FromSlash(globalRel(f, title)))
+		if samePath(filepath.Dir(at), filepath.Dir(own)) && at[max(0, len(at)-10):] == own[len(own)-10:] {
+			out[shortID(f.ID)] = globalCopy{path: at, text: text, title: clip(title, 300), front: f, clean: clean(v, text, f.ID)}
+		}
 		return nil
 	})
 	return out, err
+}
+
+func (c globalCopy) state(v *Vault, current string) string {
+	switch {
+	case !c.clean:
+		return Edited
+	case c.front.Project != v.Project:
+		return Renamed
+	case c.text != current:
+		return Outdated
+	}
+	return Promoted
 }
 
 // Promotions lists the lessons, rules and decisions of this repository with the state of their
@@ -109,43 +136,41 @@ func Promotions(p *project.Project, v *Vault) ([]Promotion, error) {
 	}
 	out := []Promotion{}
 	for _, n := range notes {
-		id := shortID(n.ID)
-		pr := Promotion{ID: id, Type: n.Type, Title: n.Title}
-		text, _ := promotedText(v, n)
-		for i, c := range copies[id] {
-			state := Promoted
-			if !c.clean {
-				state = Edited
-			} else if c.text != text {
-				state = Outdated
-			}
-			if i == 0 || state == Promoted {
-				pr.State, pr.Path = state, rel(v.Dir, c.path)
-			}
+		pr := Promotion{ID: shortID(n.ID), Type: n.Type, Title: n.Title}
+		if c, ok := copies[pr.ID]; ok {
+			text, _ := promotedText(n)
+			pr.State, pr.Path = c.state(v, text), rel(v.Dir, c.path)
 		}
 		out = append(out, pr)
 	}
-	return append(out, orphans(v, notes, copies)...), nil
+	return append(out, orphans(p, v, notes, copies)...), nil
 }
 
-func orphans(v *Vault, notes []*note, copies map[string][]globalCopy) []Promotion {
+// orphans lists the copies without a source. As in a sync, only the default branch can say that
+// a source is gone: another branch may just not have it.
+func orphans(p *project.Project, v *Vault, notes []*note, copies map[string]globalCopy) []Promotion {
+	if gitx.Branch(p.Root) != p.Config.DefaultBranch() {
+		return nil
+	}
 	has := map[string]bool{}
 	for _, n := range notes {
 		has[shortID(n.ID)] = true
 	}
 	var out []Promotion
-	for id, cs := range copies {
-		for _, c := range cs {
-			if !has[id] {
-				out = append(out, Promotion{ID: id, Type: c.front.Type, Title: c.title, State: Orphan, Path: rel(v.Dir, c.path)})
+	for id, c := range copies {
+		if !has[id] {
+			state := Orphan
+			if s := c.state(v, c.text); s != Promoted {
+				state = s
 			}
+			out = append(out, Promotion{ID: id, Type: c.front.Type, Title: c.title, State: state, Path: rel(v.Dir, c.path)})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
 }
 
-func promotable(p *project.Project, v *Vault) ([]*note, map[string][]globalCopy, error) {
+func promotable(p *project.Project, v *Vault) ([]*note, map[string]globalCopy, error) {
 	all, err := collect(p, v)
 	if err != nil {
 		return nil, nil, err
@@ -161,11 +186,10 @@ func promotable(p *project.Project, v *Vault) ([]*note, map[string][]globalCopy,
 }
 
 // promotedText renders the copy of a note and names its file below aitk/Global.
-func promotedText(v *Vault, n *note) (string, string) {
+func promotedText(n *note) (string, string) {
 	c := *n
 	c.Visibility, c.promoted = everywhere, true
-	sum := sha256.Sum256([]byte(v.Repo + "\n" + shortID(n.ID)))
-	return render(&c), strings.TrimSuffix(n.Rel, ".md") + "-" + hex.EncodeToString(sum[:])[:6] + ".md"
+	return render(&c), globalRel(c.front, c.Title)
 }
 
 // Promote copies one note, as the repository has it now, to aitk/Global. ref is its id, its path
@@ -178,10 +202,7 @@ func Promote(p *project.Project, v *Vault, ref string, dry bool) (*Promotion, er
 	want := strings.TrimSuffix(path.Clean(filepath.ToSlash(strings.TrimSpace(ref))), ".md")
 	var n *note
 	for _, c := range notes {
-		names := []string{c.ID, shortID(c.ID), strings.TrimSuffix(c.Rel, ".md"), link(v, c.Rel)}
-		for _, g := range copies[shortID(c.ID)] {
-			names = append(names, strings.TrimSuffix(rel(v.Dir, g.path), ".md"))
-		}
+		names := []string{c.ID, shortID(c.ID), strings.TrimSuffix(c.Rel, ".md"), link(v, c.Rel), "aitk/Global/" + strings.TrimSuffix(globalRel(c.front, c.Title), ".md")}
 		for _, name := range names {
 			if strings.EqualFold(want, name) {
 				n = c
@@ -194,67 +215,40 @@ func Promote(p *project.Project, v *Vault, ref string, dry bool) (*Promotion, er
 	if rule := secretIn(n); rule != "" {
 		return nil, apperr.New("E_SECRET", apperr.ExitGate, "remove the secret from "+n.Source, "%s has secret-like text (%s); it was not promoted", n.ID, rule)
 	}
-	text, name := promotedText(v, n)
+	text, name := promotedText(n)
 	target := filepath.Join(v.globalDir(), filepath.FromSlash(name))
 	if err := noLinks(v, filepath.Dir(target)); err != nil {
 		return nil, err
 	}
-	edited := func(at string) error {
-		return apperr.New("E_BRAIN_EDITED", apperr.ExitGate, "move that file out of aitk/Global, or delete it, then promote again", "%s was edited by hand or is not aitk's; it was not changed", rel(v.Dir, at))
-	}
-	res := &Promotion{ID: shortID(n.ID), Type: n.Type, Title: n.Title, State: Promoted, Path: rel(v.Dir, target), DryRun: dry}
-	// The copy at another path: its title changed, so it moves. Several mean a person copied it:
-	// then they stay, as in a sync.
-	var others []globalCopy
-	atTarget := false
-	for _, c := range copies[res.ID] {
-		if samePath(c.path, target) {
-			atTarget = true
-			if c.clean && c.front.Project != v.Project {
-				res.Warnings = append(res.Warnings, "this replaces the copy promoted from "+clip(c.front.Project, 60)+": the same repository under an older name, or one from the same starter (then set [brain] id in each)")
-			}
-		} else {
-			others = append(others, c)
+	res := &Promotion{ID: shortID(n.ID), Type: n.Type, Title: n.Title, Path: rel(v.Dir, target), DryRun: dry}
+	for _, o := range orphans(p, v, notes, copies) {
+		if o.State == Orphan {
+			res.Warnings = append(res.Warnings, "nothing in this repository matches "+o.Path+" any more ("+clip(o.Title, 100)+"): delete that file if this note replaces it")
 		}
-	}
-	moveFrom := ""
-	if len(others) == 1 && !atTarget {
-		if !others[0].clean {
-			return nil, edited(others[0].path)
-		}
-		moveFrom = others[0].path
-		res.Moved = rel(v.Dir, moveFrom)
-	} else {
-		for _, c := range others {
-			res.Warnings = append(res.Warnings, "another copy stays as it is: "+rel(v.Dir, c.path))
-		}
-	}
-	for _, o := range orphans(v, notes, copies) {
-		res.Warnings = append(res.Warnings, "nothing in this repository matches "+o.Path+" any more ("+o.Title+"): delete it if this note replaces it")
 	}
 	cur, err := os.ReadFile(target)
-	switch {
-	case err == nil && normalize(string(cur)) == text:
-		return res, nil
-	case err == nil:
-		if f, _ := parseFront(normalize(string(cur))); shortID(f.ID) != res.ID || !clean(v, string(cur), f.ID) {
-			return nil, edited(target)
-		}
-	case !os.IsNotExist(err):
+	if err != nil && !os.IsNotExist(err) {
 		return nil, err
+	}
+	if err == nil {
+		have := normalize(string(cur))
+		f, _ := parseFront(have)
+		switch {
+		case have == text:
+			res.State = Promoted
+			return res, nil
+		case shortID(f.ID) != res.ID || !clean(v, have, f.ID):
+			return nil, apperr.New("E_BRAIN_EDITED", apperr.ExitGate, "move that file out of aitk/Global, or delete it, then promote again", "%s was edited by hand or is not aitk's; it was not changed", res.Path)
+		case f.Project != v.Project:
+			return nil, apperr.New("E_BRAIN_EDITED", apperr.ExitGate, "if this project was renamed, delete that file and promote again; if both come from one starter, set [brain] id in each", "%s was promoted from project %s; it was not changed", res.Path, clip(f.Project, 60))
+		}
+		res.State = Outdated
 	}
 	if res.Written = true; dry {
 		return res, nil
 	}
-	if err := fsx.WriteFile(target, []byte(text), 0o644); err != nil {
-		return nil, err
-	}
-	if moveFrom != "" {
-		if err := os.Remove(moveFrom); err != nil && !os.IsNotExist(err) {
-			return nil, err
-		}
-	}
-	return res, nil
+	res.State = Promoted
+	return res, fsx.WriteFile(target, []byte(text), 0o644)
 }
 
 // ImportLimit is the longest note taken over as it is: knowledge is a finding, not a document.
@@ -316,13 +310,13 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	}
 	// Scan the lines before they are joined: many secret rules look at the start of a line.
 	im.Text = oneFinding(text)
-	for i, l := range append(strings.Split(normalize(written), "\n"), im.Text, im.Path) {
+	for i, l := range append(scanLines(written), im.Text, im.Path) {
 		if fs := secrets.ScanLine(im.Path, i+1, l); len(fs) > 0 {
 			return nil, apperr.New("E_SECRET", apperr.ExitGate, "remove the secret from the note, or say the finding without it: --text \"<finding>\"", "%s has secret-like text (%s); it was not imported", im.Path, fs[0].Rule)
 		}
 	}
 	if n := len([]rune(im.Text)); n < 3 {
-		return nil, bad("has no text to import")
+		return nil, apperr.New("E_BRAIN_NOTE", apperr.ExitUsage, `say the finding in one or two sentences: --text "<finding>"`, "%q is too short to be a finding", im.Text)
 	} else if n > ImportLimit {
 		return nil, apperr.New("E_BRAIN_NOTE", apperr.ExitUsage, `say the finding in one or two sentences: --text "<finding>"`, "%s is too long to be one finding (%d characters, the limit is %d)", im.Path, n, ImportLimit)
 	}
@@ -330,10 +324,7 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 }
 
 // oneFinding makes text one line without comment marks, so that it cannot add entries or fields
-// to the knowledge file. Removing a mark can form a new one, hence the loop.
+// to the knowledge file. A space takes the place of a mark: nothing around it can form a new one.
 func oneFinding(text string) string {
-	for strings.Contains(text, "<!--") || strings.Contains(text, "-->") {
-		text = strings.ReplaceAll(strings.ReplaceAll(text, "<!--", ""), "-->", "")
-	}
-	return clip(text, len(text)+1)
+	return clip(strings.NewReplacer("<!--", " ", "-->", " ").Replace(text), len(text)+1)
 }

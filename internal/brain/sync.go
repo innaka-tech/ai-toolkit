@@ -617,7 +617,7 @@ func tags(proj, typ string, extra ...string) []string {
 // secretIn returns the first secret rule a note's text trips, or "".
 func secretIn(n *note) string {
 	all := strings.Join([]string{n.Title, n.Body, n.Task, n.Source, n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
-	for i, l := range strings.Split(all, "\n") {
+	for i, l := range scanLines(all) {
 		if f := secrets.ScanLine(n.Rel, i+1, l); len(f) > 0 {
 			return f[0].Rule
 		}

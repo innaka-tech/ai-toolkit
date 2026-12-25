@@ -51,7 +51,7 @@ In a project with `[brain] enabled = true`, a failed `deploy.post_check` writes 
 ## What stays safe
 
 - **Your edits win.** Each note carries `aitk_hash`, the hash of what aitk wrote. Once you edit a note (or an app rewrites it), aitk stops updating it and `aitk brain status` lists it. To let aitk take it over again, delete it and sync.
-- **Nothing is deleted.** When a source is gone (an ADR withdrawn, knowledge merged, a blocker resolved), the note gets `status: archived`. The one exception is a promoted copy whose title changed: promoting it again moves it to its new file name.
+- **Nothing is deleted.** When a source is gone (an ADR withdrawn, knowledge merged, a blocker resolved), the note gets `status: archived`.
 - **Your own files are left alone.** aitk only touches files with its own frontmatter for this project, inside its own folder, and never writes through a link that leads out of the vault.
 - **No secrets.** A note with secret-like text (tokens, keys, passwords in URLs) in its text or fields is withheld; `aitk brain sync` names it. A vault note with secret-like text is never recalled into a brief.
 - **Repository files never choose paths.** Task ids and handoff dates become file names only when they have the shape aitk itself writes; every write stays inside the project's folder, or `aitk/Global/` when you promote.
@@ -90,7 +90,7 @@ aitk brain promote lesson/3f2a9c1b04
 
 The first lists the notes and their ids. The second copies that note to `<vault>/aitk/Global/`, where every project connected to this vault can recall it, work and personal: check that it holds nothing a personal project should not show. It is a copy: promote it again after a change, or delete the file to take it back. AI agents cannot promote, only list and `--dry-run`.
 
-The list shows the state of each copy: `promoted`, `outdated` (the repository changed: promote again), `edited` (you changed the file: it is neither recalled nor overwritten), and `orphan` (nothing in the repository matches it any more). A lesson is identified by its text, so a corrected lesson is a new one: promote it, then delete the orphan aitk names.
+The list shows the state of each copy: `promoted`, `outdated` (the repository changed: promote again), `edited` (you changed the file: it is neither recalled nor overwritten), `renamed` (it came from this repository under another project name, or from a project of the same starter: delete the file and promote again, or set `[brain] id` in each), and `orphan` (on the default branch, nothing in the repository matches it any more: corrected, removed, or archived by age). A lesson is identified by its text, so a corrected lesson is a new one: promote it, then delete the orphan aitk names. aitk itself never deletes a copy, and a copy you move or duplicate is yours: it is not recalled any more.
 
 ## Take a vault note into the project
 

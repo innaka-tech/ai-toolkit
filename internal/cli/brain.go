@@ -235,14 +235,14 @@ func (a *app) brainCmd() *cobra.Command {
 			var b strings.Builder
 			for _, n := range list {
 				fmt.Fprintf(&b, "%-10s %-28s %s\n", orElse(n.State, "-"), n.ID, n.Title)
-				if n.State == brain.Orphan || n.State == brain.Edited {
+				if n.State != "" && n.State != brain.Promoted && n.State != brain.Outdated {
 					fmt.Fprintf(&b, "%-10s %s\n", "", n.Path)
 				}
 			}
 			if len(list) == 0 {
 				b.WriteString("no lessons, rules or decisions yet")
 			} else {
-				b.WriteString("Promote one with: aitk brain promote <id>. outdated: promote it again. edited: not recalled. orphan: its source changed or is gone, delete the file")
+				b.WriteString("Promote one with: aitk brain promote <id>. outdated: promote it again.\nedited: by hand, not recalled. renamed: from this repository under another name, or from the same starter.\norphan: nothing in the repository matches it (corrected, removed, or archived by age), delete the file if it no longer holds")
 			}
 			return &result{data: list, human: b.String()}, nil
 		}
@@ -272,14 +272,7 @@ func (a *app) brainCmd() *cobra.Command {
 	imp.Flags().StringArrayVar(&importTags, "tag", nil, "tag (repeatable); the first tag is the topic")
 	imp.Flags().BoolVar(&yes, "yes", false, "write it to docs/ai/knowledge/_inbox.md")
 	imp.RunE = a.wrap(func(_ *cobra.Command, args []string) (*result, error) {
-		open := a.open
-		if yes {
-			if err := personOnly(importCommand(args[0], importText, importTags)); err != nil {
-				return nil, err
-			}
-			open = a.openWrite
-		}
-		p, err := open()
+		p, err := a.open()
 		if err != nil {
 			return nil, err
 		}
@@ -290,6 +283,14 @@ func (a *app) brainCmd() *cobra.Command {
 		im, err := brain.ReadImport(v, args[0], importText)
 		if err != nil {
 			return nil, err
+		}
+		if yes { // after the secret scan: the refusal repeats --text
+			if err := personOnly(importCommand(args[0], importText, importTags)); err != nil {
+				return nil, err
+			}
+			if p, err = a.openWrite(); err != nil {
+				return nil, err
+			}
 		}
 		e := knowledge.Entry{Text: im.Text, Date: task.Now()[:10], Tags: tagSlugs(importTags), Source: im.Source, Topic: "general"}
 		if err := schema.Validate("knowledge-entry", e); err != nil {
