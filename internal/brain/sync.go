@@ -483,13 +483,16 @@ func collect(p *project.Project, v *Vault) ([]*note, error) {
 		}
 		id := strings.ToLower(g.ID)
 		n := &note{front: base(Goal, "goal/"+id), Title: "Goal " + g.ID + ": " + g.Title, Body: goalBody(g, tasks)}
-		n.State, n.Source, n.Tags = g.Status, project.StateFile, tags(v.Project, Goal, g.Status)
+		n.State, n.Source, n.Tags = clip(g.Status, 40), project.StateFile, tags(v.Project, Goal, g.Status)
 		n.Rel = "Goals/" + slugOr(id, "goal") + ".md"
 		out = append(out, n)
 	}
 	// Releases: the dated sections of the changelog.
 	for _, r := range releases(p) {
 		n := &note{front: base(Release, "release/"+strings.ToLower(r.version)), Title: "Release " + r.version, Body: r.body}
+		if r.yanked {
+			n.Title += " (yanked)"
+		}
 		n.Date, n.Source, n.Tags = r.date, p.Config.ChangelogFile(), tags(v.Project, Release)
 		n.Rel = "Releases/" + slugOr(r.version, "release") + ".md"
 		out = append(out, n)
@@ -502,6 +505,9 @@ func collect(p *project.Project, v *Vault) ([]*note, error) {
 		n.Raw = in.Target + " " + in.Commit
 		n.Rel = "Incidents/" + safeName(slugOr(stem, "incident")) + ".md"
 		out = append(out, n)
+	}
+	for _, n := range out {
+		n.Title = clip(n.Title, 300) // one line: a title must not add headings to its note or the index
 	}
 	// Two sources with one id (two ADRs numbered alike on parallel branches, standards whose names
 	// slug alike) each get an id of their own, from their source file, whatever their order.

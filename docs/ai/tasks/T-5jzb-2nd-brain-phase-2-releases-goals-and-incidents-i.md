@@ -1,17 +1,25 @@
 ---
 id: T-5jzb
 title: '2nd brain phase 2: releases, goals and incidents in the vault; recall at task start, before an ADR and when check keeps…'
-status: in_progress
+status: in_review
 profile: standard
 tags:
   - feature
 created: "2026-12-25T00:24:52Z"
-updated: "2026-12-25T00:29:16Z"
+updated: "2026-12-25T00:42:11Z"
 created_by: claude-code
 workers:
   - claude-code
 branch: claude/epic-franklin-wwvbv3
 base: ff07cd72f3877689294b864e725b9f57871af882
+review:
+  passes:
+    - "n": 1
+      by: claude-code
+      at: "2026-12-25T00:42:11Z"
+      findings: 10
+      tree: 4925aded7f5adde90ded8119a21435f580ec4da202002be37f64c3c57729bf02
+      independent: true
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...

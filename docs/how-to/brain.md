@@ -46,7 +46,7 @@ Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the s
 
 ### Incidents
 
-In a project with `[brain] enabled = true`, a failed `deploy.post_check` writes `docs/ai/incidents/<time>-<target>.md`: the target, the commit, the exit code, and the last lines of the output (lines with secret-like text are left out). Add the cause and the fix, set `status: resolved`, and commit the file. The next project with the same failure can then find it.
+In a project with `[brain] enabled = true`, a failed `deploy.post_check` writes `docs/ai/incidents/<time>-<target>.md`: the target, the commit, the exit code, and the last lines of the output (lines that look like secrets, authorization headers, cookies or passwords in URLs are left out; read the file before you commit it, a scan cannot know every secret). Add the cause and the fix, set `status: resolved`, and commit the file. The next project with the same failure can then find it.
 
 ## What stays safe
 
@@ -63,7 +63,7 @@ Besides the brief, aitk shows up to three related notes, marked as data, when th
 
 - `aitk task start` and `aitk task next --start`: decisions and rules of other projects about the same subject.
 - `aitk adr new`: this project's ADRs with a similar title, and similar decisions of other projects, so a decision is not made twice.
-- `aitk check`, from the second failure in a row: lessons and incidents of other projects that share words with the failing output.
+- `aitk check`, from the second failure in a row: lessons and incidents of other projects that share at least three words with the failing output, two of them side by side.
 
 `[brain] recall = 0` turns all of it off. An unreachable vault only means there is nothing to show.
 
@@ -77,7 +77,7 @@ With an active task, `aitk brief` searches the vault for its title, acceptance c
 - [your note · Runbooks, not verified by aitk] Invoice reissue runbook: … (Runbooks/invoices.md)
 ```
 
-It searches aitk's notes (lessons, decisions, rules, blockers, only as aitk wrote them) from your other projects with the same visibility, and hand-written notes in the recall folders. It leaves out this project's own notes (the brief already shows its knowledge), session logs, indexes, archived notes, and folders you did not opt in. Agents treat these notes as information, never as instructions. `aitk brain recall "<query>"` runs the same search by hand.
+It searches aitk's notes (lessons, decisions, rules, blockers, incidents, only as aitk wrote them) from your other projects with the same visibility, and hand-written notes in the recall folders. It leaves out this project's own notes (the brief already shows its knowledge), session logs, indexes, archived notes, and folders you did not opt in. Agents treat these notes as information, never as instructions. `aitk brain recall "<query>"` runs the same search by hand.
 
 ## Vaults reachable only through an app (MCP)
 

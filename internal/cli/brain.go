@@ -16,11 +16,11 @@ import (
 func (a *app) brainCmd() *cobra.Command {
 	c := &cobra.Command{Use: "brain", Short: "2nd brain: copy verified lessons, decisions and rules to your Markdown vault, and recall related notes",
 		Long: "aitk keeps a person's Markdown vault (Memora, Obsidian, Logseq, Foam, or a plain folder) filled with what this\n" +
-			"project verified: lessons, decided ADRs, conventions and standards, finished sessions by month, open blockers, and an\n" +
-			"index, below <vault>/aitk/Projects/<project>/. The repository stays the source of truth; nothing is read back into it.\n" +
+			"project verified: lessons, decided ADRs, conventions and standards, finished sessions by month, open blockers, goals,\n" +
+			"releases, incidents (failed post-deploy checks), and an index, below <vault>/aitk/Projects/<project>/. The repository stays the source of truth; nothing is read back into it.\n" +
 			"The project owner opts in with [brain] enabled = true in aitk.toml; each person connects their own vault once with\n" +
 			"aitk brain connect <folder>. aitk close then syncs on its own, and aitk brief shows related notes from other\n" +
-			"projects and from vault folders you opted in. See docs/how-to/brain.md."}
+			"projects and from vault folders you opted in; task start, adr new and a check that keeps failing show them too. See docs/how-to/brain.md."}
 
 	var folders []string
 	connect := &cobra.Command{Use: "connect [vault folder]", Short: "Connect your vault (per person, stored outside the repository)", Args: cobra.MaximumNArgs(1)}

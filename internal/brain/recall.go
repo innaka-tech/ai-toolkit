@@ -41,16 +41,24 @@ var walkLimit = maxFiles // files and folders one recall visits; a variable for 
 // notes are left out (the brief already shows its knowledge), and so are session logs, indexes
 // and archived notes.
 func Recall(v *Vault, query string, limit int) []Recalled {
-	return find(v, queryTerms(query), limit, 2, nil)
+	return find(v, search{terms: queryTerms(query), need: 2}, limit)
 }
 
-// find searches with these terms: a note needs at least need of them (all, when there are fewer),
-// and one of the types when types is set.
-func find(v *Vault, terms map[string]bool, limit, need int, types []string) []Recalled {
+// search is what find looks for: a note needs at least need of the terms (all, when there are
+// fewer), one of the types when types is set, and one of the phrases when phrases is set.
+type search struct {
+	terms   map[string]bool
+	need    int
+	types   []string
+	phrases map[string]bool
+}
+
+func find(v *Vault, q search, limit int) []Recalled {
+	terms, types := q.terms, q.types
 	if limit <= 0 || len(terms) == 0 {
 		return nil
 	}
-	need = min(need, len(terms))
+	need := min(q.need, len(terms))
 	var out []Recalled
 	seen := 0
 	done := map[string]bool{}
@@ -132,6 +140,12 @@ func find(v *Vault, terms map[string]bool, limit, need int, types []string) []Re
 			}
 			title, rest := titleAndBody(body, d.Name())
 			r.Title = clip(title, 100)
+			if f.Type == Incident && verified { // every incident shares the same fixed text
+				var target string
+				if target, rest = incidentSays(title, rest); target != "" {
+					title = target
+				}
+			}
 			score := 0
 			// Title, text and tags; aitk's own tag is on every note and says nothing.
 			words := noteWords(title + " " + rest + " " + strings.Join(f.Tags, " "))
@@ -141,7 +155,7 @@ func find(v *Vault, terms map[string]bool, limit, need int, types []string) []Re
 					score++
 				}
 			}
-			if score < need {
+			if score < need || (q.phrases != nil && !anyIn(q.phrases, phrases(title+" "+rest))) {
 				return nil
 			}
 			r.Score = score
@@ -234,6 +248,31 @@ func queryTerms(q string) map[string]bool {
 		if !stop[w] {
 			out[w] = true
 		}
+	}
+	return out
+}
+
+func anyIn(a, b map[string]bool) bool {
+	for k := range a {
+		if b[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// phrases are the pairs of words that follow each other, common words left out.
+func phrases(s string) map[string]bool {
+	out := map[string]bool{}
+	prev := ""
+	for _, w := range termRe.FindAllString(strings.ToLower(s), -1) {
+		if stop[w] || logWord[w] {
+			continue
+		}
+		if prev != "" {
+			out[prev+" "+w] = true
+		}
+		prev = w
 	}
 	return out
 }
