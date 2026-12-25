@@ -155,11 +155,14 @@ func usableDir(dir, root string) (string, error) {
 	}
 	for _, wt := range worktrees(root) {
 		r, err := filepath.EvalSymlinks(wt)
+		if errors.Is(err, os.ErrNotExist) {
+			continue // a worktree git still lists but whose folder is gone
+		}
 		if err != nil {
 			r = wt
 		}
-		if within(r, filepath.Join(resolved, "aitk")) {
-			return "", apperr.New("E_BRAIN_DIR", apperr.ExitGate, "move the repository out of "+filepath.Join(resolved, "aitk"), "this repository is inside the vault's aitk folder, which aitk writes to: %s", r)
+		if own := filepath.Join(resolved, "aitk"); within(r, own) {
+			return "", apperr.New("E_BRAIN_DIR", apperr.ExitGate, "move it out of "+own+" (a linked worktree: git worktree move)", "a working tree of this repository is inside the vault's aitk folder, which aitk writes to: %s", r)
 		}
 		if within(resolved, r) {
 			return "", apperr.New("E_BRAIN_DIR", apperr.ExitGate, fix, "the vault folder %s is inside the repository; aitk would change the tree it verifies", dir)
@@ -187,6 +190,14 @@ func worktrees(root string) []string {
 
 // Validate checks a folder before it is connected.
 func Validate(dir, root string) (string, error) { return usableDir(expandHome(dir), root) }
+
+// SameFolder reports whether two spellings (~, links, a trailing slash, letter case where the
+// file system ignores it) name the same existing folder.
+func SameFolder(a, b string) bool {
+	ia, errA := os.Stat(expandHome(strings.TrimSpace(a)))
+	ib, errB := os.Stat(expandHome(strings.TrimSpace(b)))
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
 
 // within reports whether path is base or below it.
 func within(path, base string) bool {

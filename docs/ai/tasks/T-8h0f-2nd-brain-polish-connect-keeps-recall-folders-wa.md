@@ -1,17 +1,25 @@
 ---
 id: T-8h0f
 title: '2nd brain polish: connect keeps recall folders, warns on AITK_BRAIN_DIR; E_BRAIN_CONFIG exit; recall walk limit counts …'
-status: in_progress
+status: in_review
 profile: standard
 tags:
   - feature
 created: "2026-12-24T14:59:59Z"
-updated: "2026-12-25T00:19:04Z"
+updated: "2026-12-25T00:21:40Z"
 created_by: claude-code
 workers:
   - claude-code
 branch: claude/epic-franklin-wwvbv3
 base: 4b043e1681827f311a750efaa887840737486056
+review:
+  passes:
+    - "n": 1
+      by: claude-code
+      at: "2026-12-25T00:21:40Z"
+      findings: 3
+      tree: 50a42dfb2eaa4653ee139ca1d181616a4f78cf6c79282724b22eb3bb3998cbd5
+      independent: true
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...

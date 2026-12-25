@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -799,4 +800,62 @@ func TestBrainRefusesARepositoryInsideAitksFolder(t *testing.T) {
 	dir := filepath.Join(v, "aitk", "Projects", "me")
 	run(t, src, "git", "clone", "-q", src, dir)
 	expect(t, aitk(t, dir, "brain", "connect", v), 3, "E_BRAIN_DIR")
+}
+
+func TestBrainConnectKnowsTheSameVaultBySpelling(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	saved := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "aitk", "brain.toml")
+	mustOK(t, aitk(t, dir, "brain", "connect", v, "--recall-folder", "Runbooks"))
+	b, err := os.ReadFile(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spelled := filepath.ToSlash(v) + "/"
+	text := regexp.MustCompile(`(?m)^dir = .*$`).ReplaceAllLiteralString(string(b), "dir = '"+spelled+"'")
+	if err := os.WriteFile(saved, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := aitk(t, dir, "brain", "connect", v)
+	mustOK(t, r)
+	if l, _ := r.env["data"].(map[string]any)["recall_folders"].([]any); len(l) != 1 {
+		t.Fatalf("the same vault, spelled differently, keeps its recall folders: %s", r.stdout)
+	}
+	// The variable names the vault that is saved: only the recall folders are not read.
+	t.Setenv("AITK_BRAIN_DIR", spelled)
+	r = aitk(t, dir, "brain", "connect", v)
+	mustOK(t, r)
+	if strings.Contains(r.stdout, "not the vault you just saved") || !strings.Contains(r.stdout, "recall folders are not read") {
+		t.Fatalf("the warning must say what differs: %s", r.stdout)
+	}
+}
+
+func TestBrainIgnoresAWorktreeThatIsGone(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	wt := filepath.Join(v, "aitk", "wt")
+	run(t, dir, "git", "worktree", "add", "-q", "-b", "feat", wt)
+	r := aitk(t, dir, "brain", "connect", v)
+	expect(t, r, 3, "E_BRAIN_DIR")
+	if !strings.Contains(r.stdout, "git worktree") {
+		t.Fatalf("the fix must fit a worktree: %s", r.stdout)
+	}
+	if err := os.RemoveAll(wt); err != nil {
+		t.Fatal(err)
+	}
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	mustOK(t, aitk(t, dir, "brain", "sync"))
+}
+
+func TestBrainBrokenSettingsExit3(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	saved := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "aitk", "brain.toml")
+	os.MkdirAll(filepath.Dir(saved), 0o755)
+	os.WriteFile(saved, []byte("dir = [broken"), 0o600)
+	expect(t, aitk(t, dir, "brain", "sync"), 3, "E_BRAIN_CONFIG")
+	r := aitk(t, dir, "brain", "connect", vault(t))
+	mustOK(t, r)
+	if !strings.Contains(r.stdout, "replaced") {
+		t.Fatalf("replacing unreadable settings must be said: %s", r.stdout)
+	}
 }

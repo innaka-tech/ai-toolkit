@@ -48,9 +48,13 @@ func (a *app) brainCmd() *cobra.Command {
 				return nil, apperr.Usage("--recall-folder takes a folder inside the vault other than the vault itself or aitk/, e.g. Runbooks (got %q)", f)
 			}
 		}
+		var warns []string
 		// Connecting the same vault again keeps its recall folders unless told otherwise. A broken
 		// settings file is replaced: that is what connect is the fix for.
-		if saved, err := brain.LoadSaved(); err == nil && len(folders) == 0 && !clear && saved.Dir == resolved {
+		saved, err := brain.LoadSaved()
+		if err != nil {
+			warns = append(warns, "the old settings could not be read and are replaced (recall folders included): "+err.Error())
+		} else if len(folders) == 0 && !clear && brain.SameFolder(saved.Dir, resolved) {
 			folders = saved.RecallFolders
 		}
 		path, err := brain.SavePersonal(brain.Personal{Dir: resolved, RecallFolders: folders})
@@ -61,9 +65,12 @@ func (a *app) brainCmd() *cobra.Command {
 		if len(folders) > 0 {
 			h += "\nrecall folders: " + strings.Join(folders, ", ")
 		}
-		var warns []string
 		if env := strings.TrimSpace(os.Getenv("AITK_BRAIN_DIR")); env != "" {
-			warns = append(warns, "AITK_BRAIN_DIR is set, so aitk uses "+env+" here, not the vault you just saved")
+			if !brain.SameFolder(env, resolved) {
+				warns = append(warns, "AITK_BRAIN_DIR is set, so aitk uses "+env+" here, not the vault you just saved")
+			} else if len(folders) > 0 {
+				warns = append(warns, "the saved recall folders are not read while AITK_BRAIN_DIR is set")
+			}
 		}
 		if perr == nil && !p.Config.BrainEnabled() {
 			warns = append(warns, "this project has not opted in: add [brain] enabled = true to aitk.toml")
