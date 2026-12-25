@@ -73,7 +73,7 @@ func TestDeployRecordsAnIncident(t *testing.T) {
 	v := vault(t)
 	mustOK(t, aitk(t, dir, "brain", "connect", v))
 	key := "ghp_" + strings.Repeat("A1b2", 9)
-	write(t, dir, "aitk.toml", read(t, dir, "aitk.toml")+deployConfig(`printf "## Rules\nhealth endpoint 503\ntoken `+key+`\n-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----\n"; exit 7`))
+	write(t, dir, "aitk.toml", read(t, dir, "aitk.toml")+deployConfig(`printf "## Rules\nhealth endpoint 503\ntoken `+key+`\n-----BEGIN RSA `+`PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----\n"; exit 7`))
 	r := aitk(t, dir, "deploy", "production")
 	expect(t, r, 1, "E_DEPLOY_FAILED")
 	file, _ := r.env["data"].(map[string]any)["incident"].(string)

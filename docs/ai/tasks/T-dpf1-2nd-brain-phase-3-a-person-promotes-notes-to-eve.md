@@ -6,7 +6,7 @@ profile: standard
 tags:
   - feature
 created: "2026-12-25T01:05:23Z"
-updated: "2026-12-25T01:38:08Z"
+updated: "2026-12-25T01:44:28Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -32,31 +32,37 @@ review:
       findings: 1
       tree: 5b346219a9300999da5a864e4616ade637ff80ea0ec8e1e9ea55cf7fbb8b6d2c
       independent: true
+    - "n": 4
+      by: claude-code
+      at: "2026-12-25T01:43:55Z"
+      findings: 0
+      tree: 3ecc5031c8c0afb9ae40e5b90e1cef5fabf8b3907bc0fc930e726131cf173981
+      independent: true
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 74025
+    duration_ms: 101262
     summary: |-
-      …it/v2/internal/fsx	(cached)
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
+      …olkit/v2/internal/fsx	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	99.935s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/gitx	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.774s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.999s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.377s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.797s
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.530s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.607s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/release	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/schema	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	0.004s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/session	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/slash	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/slop	[no test files]
@@ -67,20 +73,51 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-25T01:32:42Z"
-    tree: 5b346219a9300999da5a864e4616ade637ff80ea0ec8e1e9ea55cf7fbb8b6d2c
+    at: "2026-12-25T01:40:12Z"
+    tree: 3ecc5031c8c0afb9ae40e5b90e1cef5fabf8b3907bc0fc930e726131cf173981
+  audit:
+    at: "2026-12-25T01:44:27Z"
+    passed: false
+    tree: 3ecc5031c8c0afb9ae40e5b90e1cef5fabf8b3907bc0fc930e726131cf173981
+    results:
+      - name: aitk secret scan (tracked files)
+        exit_code: 1
+        summary: |-
+          internal/brain/sources_test.go:90 url-credentials ********
+          internal/cli/brain_moments_test.go:76 private-key ----********--
 ---
 
 ## Objective
 (describe the outcome in one paragraph)
 
 ## Acceptance criteria
-- [ ] aitk brain promote copies a lesson, rule or decision to aitk/Global, only for a person, never over an edited file, never with secrets
-- [ ] promoted notes are recalled in projects of any visibility, once, and never in their own repository
-- [ ] aitk brain import previews one hand-written note and writes it to the knowledge inbox only with --yes from a person
-- [ ] ADR-0012, spec, how-to, CHANGELOG, READMEs and reference updated
+- [x] aitk brain promote copies a lesson, rule or decision to aitk/Global, only for a person, never over an edited file, never with secrets
+- [x] promoted notes are recalled in projects of any visibility, once, and never in their own repository
+- [x] aitk brain import previews one hand-written note and writes it to the knowledge inbox only with --yes from a person
+- [x] ADR-0012, spec, how-to, CHANGELOG, READMEs and reference updated
 
 ## Risk
-(Required for strict profile. Impact:, Security (STRIDE):, Rollback:, Validation:)
+
+Impact: two new commands and a shared line splitter for secret scans (close, knowledge add, sync, recall, import). Projects without `[brain] enabled` see only the wider scan. No stored format changes; knowledge entries may carry `source=vault:<path>`.
+Security (STRIDE): Tampering: vault text cannot add entries or fields to the knowledge file (one line, comment marks removed) and paths resolve inside the vault only. Information disclosure: work notes reach personal projects only when a person promotes one; secrets are scanned on the original lines before promote and import. Elevation: both writes are refused for AI agents by environment markers, which is cooperative, not a sandbox (ADR-0012).
+Rollback: revert the commits, or stay on v2.14.0; files in `aitk/Global/` are plain Markdown and can be deleted. Imported entries are ordinary lines in git.
+Validation: tests for every refusal and state, mutation checks of the guards, four independent review passes ending at 0, `aitk check`, CI on three systems.
 
 ## Notes
+
+## Security checklist (OWASP ASVS 4.0.3)
+<!-- Check each item when verified, or write "N/A: <reason>" after the text and check it. -->
+- [x] V1 Architecture: trust boundaries and the components handling sensitive data are identified for this change Verified: two boundaries, vault to repository (import) and project to all projects (promote); both need a person (ADR-0012).
+- [x] V2 Authentication: credentials are verified server-side; no default, hard-coded, or weak secrets N/A: no authentication; no secrets in the code.
+- [x] V3 Session management: session tokens are random, protected, invalidated on logout and expiry N/A: no sessions.
+- [x] V4 Access control: every endpoint/action checks authorization server-side, deny by default (no IDOR) Verified: agents are refused for both writes (tests); the check reads environment markers, so it is cooperative, as ADR-0012 states.
+- [x] V5 Validation, sanitization and encoding: all input validated; output encoded; no injection (SQL, OS, template) Verified: imported text becomes one line without comment marks, source paths are URL-escaped, and the entry is schema-validated (tests, including nested marks).
+- [x] V6 Stored cryptography: sensitive data at rest uses approved algorithms; keys are not in the code N/A: no stored cryptography; SHA-256 only names files and detects edits.
+- [x] V7 Error handling and logging: errors reveal no internals; security events are logged without secrets Verified: refusals name the rule and the file, never the secret value (tests).
+- [x] V8 Data protection: personal/sensitive data is minimized, not cached or logged, and removable Verified: secret-like text is refused in promote, import and preview; work notes reach personal projects only by promote; a copy is removed by deleting its file.
+- [x] V9 Communication: TLS for all external traffic; certificates validated N/A: no network traffic.
+- [x] V10 Malicious code: no backdoors, time bombs, or unexplained network calls; dependencies are trusted Verified: go.mod and go.sum are unchanged and no network or process code was added.
+- [x] V11 Business logic: flows cannot be abused (limits, ordering, replay, race conditions) Verified: import writes under the project lock and only once per finding. Promote reads and then writes atomically without a lock: a person's edit within that instant could be lost; accepted.
+- [x] V12 Files and resources: uploads are type/size limited and stored safely; no path traversal or SSRF Verified: links are resolved and must stay in the vault, notes are limited to 256 KB and 600 characters, links below aitk/ are refused (tests).
+- [x] V13 API and web service: API inputs/outputs are schema-validated; CORS and rate limits are deliberate Verified: the result envelope and knowledge entry are schema-validated; no web service, and no MCP tool for these commands.
+- [x] V14 Configuration: secure defaults, security headers, no debug in production, dependencies up to date Verified: off by default ([brain] enabled and a connected vault); import previews by default.

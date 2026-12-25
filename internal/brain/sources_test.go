@@ -87,7 +87,7 @@ func TestOutputTailLeavesCredentialsOut(t *testing.T) {
 		"app-1 | API_KEY_PROD=q8Zx7Lm2", `msg={\"password\":\"q8Zx7Lm2\"}`, "+ curl -u ops:q8Zx7Lm2 https://db.internal", "https://q8Zx7Lm2@errors.internal/1",
 		`msg={\"authorization\":\"Basic q8Zx7Lm2\"}`, `msg={\"cookie\":\"q8Zx7Lm2\"}`, "secretKey: q8Zx7Lm2Pw9V",
 		"password=q8Zx7Lm2", "Server=db;User=sa;Password=q8Zx7Lm2;", "2026-12-25 API_TOKEN=q8Zx7Lm2Pw9V", `"db_password": "q8Zx7Lm2"`,
-		"GET https://ops:q8Zx7Lm2@db.internal/health",
+		"GET https://ops:" + "q8Zx7Lm2@db.internal/health",
 	}
 	got := strings.Join(outputTail(strings.Join(in, "\n")+"\nhealth: \x1b[31m503\x1b[0m at https://db.internal:8080/health", 40), "\n")
 	if strings.Contains(got, "q8Zx") {

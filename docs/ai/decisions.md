@@ -15,3 +15,4 @@ Decisions are ADRs in docs/adr/. New: `aitk adr new "<title>"`.
 - ADR-0009 [accepted] Short random task IDs — ../../docs/adr/0009-task-ids.md
 - ADR-0010 [accepted] Ship v2.0 in English; Indonesian CLI output in v2.1 — ../../docs/adr/0010-defer-indonesian-cli.md
 - ADR-0011 [accepted] Sync verified project memory one way to a person's Markdown vault — ../../docs/adr/0011-sync-verified-project-memory-one-way-to-a-person-s-markdown.md
+- ADR-0012 [accepted] Only a person promotes notes to every project or imports vault notes — ../../docs/adr/0012-only-a-person-widens-what-the-vault-shares.md
