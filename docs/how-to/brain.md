@@ -37,9 +37,16 @@ The vault must be a folder on this machine (a sync app, a git clone of the vault
 | `Rules/` | `docs/ai/conventions.md` (once filled in) and `docs/ai/standards/*.md` | the file changes |
 | `Sessions/YYYY-MM.md` | handoffs of finished tasks | a task is closed as done |
 | `Blockers/` | tasks with status blocked | a task is blocked; archived when it moves on |
+| `Goals/` | goals in `ai-state.json`, with their tasks | `aitk goal add` or `status`; the task list is brought up to date by later syncs |
+| `Releases/` | dated sections of the changelog (`## [1.4.0] - 2026-12-21`) | `aitk release`, or the next sync after a hand-written section |
+| `Incidents/` | `docs/ai/incidents/*.md` | `aitk deploy` succeeds but its `post_check` fails |
 | `<project>.md` | every note above | always: the project's index, with links |
 
 Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the same project name never share a folder: each note records the repository it came from (`aitk_repo`: `[brain] id`, else the first commit of the main line, the same in every clone whatever its remotes; merging another history keeps it), and a second repository finds the first one's notes and uses `<project>-<id>`. aitk never takes over notes written under another identity. Repositories that share history (copies of one starter), whatever their names, set `[brain] id = "<name>"` in each to tell them apart; set it before the first sync, since setting it later starts a new folder and leaves the old one as it was. A shallow clone (common in CI and cloud sessions) has no first commit to read, and a new repository has none yet, so they sync only with `[brain] id` set (`E_BRAIN_SHALLOW`, `E_BRAIN_NO_COMMIT` otherwise). `aitk brain sync` names other folders holding notes from this repository's history (an old copy after a rename); delete one once you have checked it is not another project. No folder below `<vault>/aitk/` may be a link: sync refuses to write through one. Only the default branch archives notes: a sync from another branch or a task worktree writes and updates, but never archives what that branch lacks. Each note starts with frontmatter (`aitk_schema: brain/v1`, `aitk_id`, `aitk_repo`, `type`, `project`, `visibility`, `status`, `date`, `task`, `source`, `tags`) and links back to the project index with `[[aitk/Projects/<project>/<project>|<project>]]`, so Obsidian-style graphs connect them.
+
+### Incidents
+
+In a project with `[brain] enabled = true`, a failed `deploy.post_check` writes `docs/ai/incidents/<time>-<target>.md`: the target, the commit, the exit code, and the last lines of the output (lines with secret-like text are left out). Add the cause and the fix, set `status: resolved`, and commit the file. The next project with the same failure can then find it.
 
 ## What stays safe
 
@@ -49,6 +56,16 @@ Notes live below `<vault>/aitk/Projects/<project>/`. Two repositories with the s
 - **No secrets.** A note with secret-like text (tokens, keys, passwords in URLs) in its text or fields is withheld; `aitk brain sync` names it. A vault note with secret-like text is never recalled into a brief.
 - **Repository files never choose paths.** Task ids and handoff dates become file names only when they have the shape aitk itself writes; every write stays inside the project's folder.
 - **No network.** aitk reads and writes a folder. Syncing the vault between devices is up to your vault app.
+
+## Recall at other moments
+
+Besides the brief, aitk shows up to three related notes, marked as data, when they help most:
+
+- `aitk task start` and `aitk task next --start`: decisions and rules of other projects about the same subject.
+- `aitk adr new`: this project's ADRs with a similar title, and similar decisions of other projects, so a decision is not made twice.
+- `aitk check`, from the second failure in a row: lessons and incidents of other projects that share words with the failing output.
+
+`[brain] recall = 0` turns all of it off. An unreachable vault only means there is nothing to show.
 
 ## Recall in the brief
 

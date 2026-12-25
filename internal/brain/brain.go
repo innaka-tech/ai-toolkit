@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -30,6 +31,7 @@ const Schema = "brain/v1"
 type Personal struct {
 	Dir           string   `toml:"dir" json:"dir"`
 	RecallFolders []string `toml:"recall_folders,omitempty" json:"recall_folders,omitempty"`
+	MCP           string   `toml:"mcp,omitempty" json:"mcp,omitempty"` // the MCP server that serves the vault, for the agent
 }
 
 // ConfigPath is the per-person settings file: $XDG_CONFIG_HOME/aitk/brain.toml, else
@@ -48,7 +50,7 @@ func ConfigPath() string {
 }
 
 // LoadPersonal reads the per-person settings; AITK_BRAIN_DIR overrides the vault folder (for
-// CI, containers and tests). A missing file is not an error: the vault is simply not connected.
+// CI, containers and tests), AITK_BRAIN_MCP the server name. A missing file is not an error: the vault is simply not connected.
 func LoadPersonal() (Personal, error) {
 	var pc Personal
 	env := strings.TrimSpace(os.Getenv("AITK_BRAIN_DIR"))
@@ -62,8 +64,19 @@ func LoadPersonal() (Personal, error) {
 		pc.Dir = env
 	}
 	pc.Dir = expandHome(strings.TrimSpace(pc.Dir))
+	if s := strings.TrimSpace(os.Getenv("AITK_BRAIN_MCP")); s != "" {
+		pc.MCP = s
+	}
+	if !ValidMCP(pc.MCP) {
+		pc.MCP = "" // it goes into the brief: only a plain server name may
+	}
 	return pc, nil
 }
+
+var mcpRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+
+// ValidMCP reports whether s is a plain MCP server name.
+func ValidMCP(s string) bool { return mcpRe.MatchString(s) }
 
 // LoadSaved reads the settings file alone, whatever the environment says.
 func LoadSaved() (Personal, error) {

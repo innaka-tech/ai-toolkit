@@ -23,7 +23,9 @@ func (a *app) brainCmd() *cobra.Command {
 			"projects and from vault folders you opted in. See docs/how-to/brain.md."}
 
 	var folders []string
-	connect := &cobra.Command{Use: "connect <vault folder>", Short: "Connect your vault (per person, stored outside the repository)", Args: cobra.ExactArgs(1)}
+	connect := &cobra.Command{Use: "connect [vault folder]", Short: "Connect your vault (per person, stored outside the repository)", Args: cobra.MaximumNArgs(1)}
+	var server string
+	connect.Flags().StringVar(&server, "mcp", "", "MCP server that serves the vault: where aitk cannot reach the folder, the brief asks the agent to search it (\"\" forgets it)")
 	connect.Flags().StringArrayVar(&folders, "recall-folder", nil, "vault folder whose hand-written notes the brief may recall (repeatable)")
 	var clear bool
 	connect.Flags().BoolVar(&clear, "clear-recall-folders", false, "forget the saved recall folders")
@@ -33,6 +35,26 @@ func (a *app) brainCmd() *cobra.Command {
 		p, perr := a.open()
 		if perr == nil {
 			root = p.Root
+		}
+		setMCP := connect.Flags().Changed("mcp")
+		if setMCP && server != "" && !brain.ValidMCP(server) {
+			return nil, apperr.Usage("--mcp takes an MCP server name: letters, digits, . _ - (got %q)", server)
+		}
+		if len(args) == 0 {
+			if !setMCP || len(folders) > 0 || clear {
+				return nil, apperr.Usage("give the vault folder, or --mcp <server> alone")
+			}
+			saved, err := brain.LoadSaved()
+			if err != nil {
+				return nil, err // nothing else was given to replace it with
+			}
+			saved.MCP = server
+			path, err := brain.SavePersonal(saved)
+			if err != nil {
+				return nil, err
+			}
+			h := "vault MCP server: " + orElse(server, "none") + "\nsettings: " + path
+			return &result{data: map[string]any{"dir": saved.Dir, "recall_folders": saved.RecallFolders, "mcp": server, "settings": path}, human: h}, nil
 		}
 		arg := strings.TrimSpace(args[0])
 		dir := arg // "~" is expanded later; a relative folder is read from -C, like other paths
@@ -57,7 +79,10 @@ func (a *app) brainCmd() *cobra.Command {
 		} else if len(folders) == 0 && !clear && brain.SameFolder(saved.Dir, resolved) {
 			folders = saved.RecallFolders
 		}
-		path, err := brain.SavePersonal(brain.Personal{Dir: resolved, RecallFolders: folders})
+		if !setMCP {
+			server = saved.MCP
+		}
+		path, err := brain.SavePersonal(brain.Personal{Dir: resolved, RecallFolders: folders, MCP: server})
 		if err != nil {
 			return nil, err
 		}
@@ -78,7 +103,7 @@ func (a *app) brainCmd() *cobra.Command {
 		if perr == nil && p.Config.BrainEnabled() {
 			h += "\nnext: aitk brain sync"
 		}
-		return &result{data: map[string]any{"dir": resolved, "recall_folders": folders, "settings": path}, human: h, warnings: warns}, nil
+		return &result{data: map[string]any{"dir": resolved, "recall_folders": folders, "mcp": server, "settings": path}, human: h, warnings: warns}, nil
 	})
 
 	status := &cobra.Command{Use: "status", Short: "Show whether this project syncs to your vault, and where", Args: cobra.NoArgs}
@@ -88,12 +113,15 @@ func (a *app) brainCmd() *cobra.Command {
 			return nil, err
 		}
 		pc, perr := brain.LoadPersonal()
-		data := map[string]any{"enabled": p.Config.BrainEnabled(), "visibility": p.Config.BrainVisibility(), "recall": p.Config.BrainRecall(), "settings": brain.ConfigPath(), "dir": pc.Dir, "recall_folders": pc.RecallFolders}
+		data := map[string]any{"enabled": p.Config.BrainEnabled(), "visibility": p.Config.BrainVisibility(), "recall": p.Config.BrainRecall(), "settings": brain.ConfigPath(), "dir": pc.Dir, "recall_folders": pc.RecallFolders, "mcp": pc.MCP}
 		var b strings.Builder
 		fmt.Fprintf(&b, "project: %s (visibility %s, recall %d)\n", onOff(p.Config.BrainEnabled()), p.Config.BrainVisibility(), p.Config.BrainRecall())
 		fmt.Fprintf(&b, "vault:   %s\n", orElse(pc.Dir, "not connected (aitk brain connect <folder>)"))
 		if len(pc.RecallFolders) > 0 {
 			fmt.Fprintf(&b, "recall:  %s\n", strings.Join(pc.RecallFolders, ", "))
+		}
+		if pc.MCP != "" {
+			fmt.Fprintf(&b, "mcp:     %s (the agent searches it where the folder is not reachable)\n", pc.MCP)
 		}
 		v, err := brain.Open(p)
 		switch {

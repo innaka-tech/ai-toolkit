@@ -363,7 +363,7 @@
     "brain": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The project owner's opt-in to a 2nd brain: aitk brain sync copies verified lessons, decisions, rules, sessions and blockers to the vault each person connects with aitk brain connect, and the brief recalls related notes. See docs/how-to/brain.md.",
+      "description": "The project owner's opt-in to a 2nd brain: aitk brain sync copies verified lessons, decisions, rules, sessions, blockers, goals, releases and incidents to the vault each person connects with aitk brain connect, and the brief recalls related notes. See docs/how-to/brain.md.",
       "properties": {
         "enabled": {
           "type": "boolean",

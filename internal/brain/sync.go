@@ -35,6 +35,9 @@ const (
 	Rule     = "rule"
 	Sessions = "sessions"
 	Blocker  = "blocker"
+	Release  = "release"
+	Goal     = "goal"
+	Incident = "incident"
 	Index    = "index"
 )
 
@@ -96,7 +99,10 @@ func (r *SyncResult) Notes() []string {
 // Sync renders every verified item and writes what changed below v.ProjectDir().
 func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 	res := &SyncResult{Dir: v.ProjectDir(), Written: []string{}, Archived: []string{}, Conflicts: []string{}, Withheld: []string{}, DryRun: dry}
-	notes := collect(p, v)
+	notes, err := collect(p, v)
+	if err != nil {
+		return nil, err
+	}
 	// Withhold anything with secret-like text before it can leave the repository.
 	var keep []*note
 	for _, n := range notes {
@@ -333,7 +339,7 @@ func noLinks(v *Vault, dir string) error {
 
 // ---------- the verified items ----------
 
-func collect(p *project.Project, v *Vault) []*note {
+func collect(p *project.Project, v *Vault) ([]*note, error) {
 	var out []*note
 	base := func(typ, id string) front {
 		return front{Schema: Schema, ID: v.Project + "/" + id, Repo: v.Repo, Type: typ, Project: v.Project, Visibility: v.Visibility, Status: "active"}
@@ -466,6 +472,37 @@ func collect(p *project.Project, v *Vault) []*note {
 		n.Rel = "Blockers/" + safeName(strings.ToLower(t.ID)) + ".md"
 		out = append(out, n)
 	}
+	// Goals, with their tasks.
+	gs, err := goals(p)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range gs {
+		if !goalRe.MatchString(g.ID) {
+			continue // ids come from a committed file: only a valid one may name a note
+		}
+		id := strings.ToLower(g.ID)
+		n := &note{front: base(Goal, "goal/"+id), Title: "Goal " + g.ID + ": " + g.Title, Body: goalBody(g, tasks)}
+		n.State, n.Source, n.Tags = g.Status, project.StateFile, tags(v.Project, Goal, g.Status)
+		n.Rel = "Goals/" + slugOr(id, "goal") + ".md"
+		out = append(out, n)
+	}
+	// Releases: the dated sections of the changelog.
+	for _, r := range releases(p) {
+		n := &note{front: base(Release, "release/"+strings.ToLower(r.version)), Title: "Release " + r.version, Body: r.body}
+		n.Date, n.Source, n.Tags = r.date, p.Config.ChangelogFile(), tags(v.Project, Release)
+		n.Rel = "Releases/" + slugOr(r.version, "release") + ".md"
+		out = append(out, n)
+	}
+	// Incidents: post-deploy checks that failed.
+	for _, in := range incidents(p) {
+		stem := strings.TrimSuffix(filepath.Base(in.file), ".md")
+		n := &note{front: base(Incident, "incident/"+strings.ToLower(stem)), Title: in.title, Body: in.body}
+		n.State, n.Date, n.Source, n.Tags = in.Status, in.At[:10], in.file, tags(v.Project, Incident, in.Status, in.Target)
+		n.Raw = in.Target + " " + in.Commit
+		n.Rel = "Incidents/" + safeName(slugOr(stem, "incident")) + ".md"
+		out = append(out, n)
+	}
 	// Two sources with one id (two ADRs numbered alike on parallel branches, standards whose names
 	// slug alike) each get an id of their own, from their source file, whatever their order.
 	ids := map[string]int{}
@@ -489,7 +526,7 @@ func collect(p *project.Project, v *Vault) []*note {
 		}
 		seenRel[strings.ToLower(n.Rel)] = true
 	}
-	return out
+	return out, nil
 }
 
 func decided(state string) bool {
@@ -580,13 +617,17 @@ func secretIn(n *note) string {
 
 func indexNote(v *Vault, notes []*note) *note {
 	sections := []struct{ typ, title string }{
-		{Decision, "Decisions"}, {Rule, "Rules"}, {Lesson, "Lessons"}, {Blocker, "Blocked"}, {Sessions, "Sessions"},
+		{Decision, "Decisions"}, {Rule, "Rules"}, {Lesson, "Lessons"}, {Goal, "Goals"}, {Blocker, "Blocked"}, {Incident, "Incidents"}, {Release, "Releases"}, {Sessions, "Sessions"},
 	}
 	var b strings.Builder
 	b.WriteString("What aitk verified in this project. Each note links back to its source in the repository.\n")
 	for _, s := range sections {
 		var lines []string
-		for _, n := range notes {
+		list := append([]*note{}, notes...)
+		if s.typ == Release || s.typ == Incident { // newest first
+			sort.SliceStable(list, func(i, j int) bool { return list[i].Date > list[j].Date })
+		}
+		for _, n := range list {
 			if n.Type == s.typ {
 				lines = append(lines, fmt.Sprintf("- [[%s|%s]]", link(v, n.Rel), strings.NewReplacer("|", "/", "[", "(", "]", ")").Replace(n.Title)))
 			}

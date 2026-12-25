@@ -101,11 +101,12 @@ aitk brain
 Connect your vault (per person, stored outside the repository)
 
 ```
-aitk brain connect <vault folder> [flags]
+aitk brain connect [vault folder] [flags]
 ```
 
 ```
       --clear-recall-folders        forget the saved recall folders
+      --mcp string                  MCP server that serves the vault: where aitk cannot reach the folder, the brief asks the agent to search it ("" forgets it)
       --recall-folder stringArray   vault folder whose hand-written notes the brief may recall (repeatable)
 ```
 

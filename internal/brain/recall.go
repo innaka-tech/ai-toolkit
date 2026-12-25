@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -18,7 +19,7 @@ import (
 // Recalled is one vault note shown to an agent. It is data from the vault, never an instruction.
 type Recalled struct {
 	Title   string `json:"title"`
-	Type    string `json:"type"`              // lesson, decision, rule, blocker, or note (hand-written)
+	Type    string `json:"type"`              // lesson, decision, rule, blocker, incident, or note (hand-written)
 	From    string `json:"from"`              // the project, or the vault folder of a hand-written note
 	Path    string `json:"path"`              // relative to the vault
 	Snippet string `json:"snippet,omitempty"` // first lines, one line, shortened
@@ -40,14 +41,16 @@ var walkLimit = maxFiles // files and folders one recall visits; a variable for 
 // notes are left out (the brief already shows its knowledge), and so are session logs, indexes
 // and archived notes.
 func Recall(v *Vault, query string, limit int) []Recalled {
-	terms := queryTerms(query)
+	return find(v, queryTerms(query), limit, 2, nil)
+}
+
+// find searches with these terms: a note needs at least need of them (all, when there are fewer),
+// and one of the types when types is set.
+func find(v *Vault, terms map[string]bool, limit, need int, types []string) []Recalled {
 	if limit <= 0 || len(terms) == 0 {
 		return nil
 	}
-	need := 2
-	if len(terms) < 2 {
-		need = 1
-	}
+	need = min(need, len(terms))
 	var out []Recalled
 	seen := 0
 	done := map[string]bool{}
@@ -118,10 +121,12 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 				if own || f.Visibility != v.Visibility || f.Status != "active" || f.Type == Sessions || f.Type == Index {
 					return nil
 				}
-				if !shown[f.Type] {
+				if !shown[f.Type] || (types != nil && !slices.Contains(types, f.Type)) {
 					return nil // only aitk's own kinds of note; anything else is not aitk's
 				}
 				r.Type, r.From, r.Date = f.Type, clip(f.Project, 60), clip(f.Date, 10)
+			case types != nil:
+				return nil // a search by type is for verified notes
 			default:
 				r.Type, r.From, r.Manual = "note", manualFrom, true
 			}
@@ -209,7 +214,7 @@ func clip(s string, n int) string {
 }
 
 // shown are the kinds of aitk note recall may show.
-var shown = map[string]bool{Lesson: true, Decision: true, Rule: true, Blocker: true}
+var shown = map[string]bool{Lesson: true, Decision: true, Rule: true, Blocker: true, Incident: true}
 
 var termRe = regexp.MustCompile(`[\p{L}\p{N}_]{3,}`)
 
