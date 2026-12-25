@@ -33,6 +33,8 @@ const (
 	maxFileSize = 256 << 10
 )
 
+var walkLimit = maxFiles // files and folders one recall visits; a variable for tests
+
 // Recall finds the notes most related to query: aitk's notes from other projects of the same
 // visibility, and hand-written notes in the folders the person opted in. This project's own
 // notes are left out (the brief already shows its knowledge), and so are session logs, indexes
@@ -62,6 +64,9 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 			if err != nil {
 				return nil
 			}
+			if seen++; seen > walkLimit { // every entry counts, so no tree is walked without end
+				return filepath.SkipAll
+			}
 			if d.IsDir() {
 				if path != root && strings.HasPrefix(d.Name(), ".") {
 					return filepath.SkipDir
@@ -70,9 +75,6 @@ func Recall(v *Vault, query string, limit int) []Recalled {
 					return filepath.SkipDir // aitk's notes are searched with their own rules
 				}
 				return nil
-			}
-			if seen++; seen > maxFiles { // every entry counts, so no tree is walked without end
-				return filepath.SkipAll
 			}
 			key := path
 			if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {

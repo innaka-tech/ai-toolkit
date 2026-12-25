@@ -758,3 +758,45 @@ func TestBriefNeverRecallsASecretInAFolderName(t *testing.T) {
 		t.Fatalf("a secret in a folder name must never be recalled: %s", r.stdout)
 	}
 }
+
+func TestBrainConnectKeepsRecallFolders(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	v := vault(t)
+	folders := func(args ...string) []any {
+		r := aitk(t, dir, append([]string{"brain", "connect"}, args...)...)
+		mustOK(t, r)
+		l, _ := r.env["data"].(map[string]any)["recall_folders"].([]any)
+		return l
+	}
+	if got := folders(v, "--recall-folder", "Runbooks"); len(got) != 1 {
+		t.Fatalf("saved: %v", got)
+	}
+	if got := folders(v); len(got) != 1 || got[0] != "Runbooks" {
+		t.Fatalf("connecting the same vault again keeps its recall folders: %v", got)
+	}
+	if got := folders(v, "--clear-recall-folders"); len(got) != 0 {
+		t.Fatalf("--clear-recall-folders empties them: %v", got)
+	}
+	folders(v, "--recall-folder", "Runbooks")
+	if got := folders(vault(t)); len(got) != 0 {
+		t.Fatalf("another vault does not inherit them: %v", got)
+	}
+}
+
+func TestBrainConnectSaysWhenTheEnvironmentWins(t *testing.T) {
+	dir := brainRepo(t, true, "")
+	t.Setenv("AITK_BRAIN_DIR", vault(t))
+	r := aitk(t, dir, "brain", "connect", vault(t))
+	mustOK(t, r)
+	if !strings.Contains(r.stdout, "AITK_BRAIN_DIR") {
+		t.Fatalf("connect must say the saved vault is not the one in use: %s", r.stdout)
+	}
+}
+
+func TestBrainRefusesARepositoryInsideAitksFolder(t *testing.T) {
+	src := brainRepo(t, true, "")
+	v := vault(t)
+	dir := filepath.Join(v, "aitk", "Projects", "me")
+	run(t, src, "git", "clone", "-q", src, dir)
+	expect(t, aitk(t, dir, "brain", "connect", v), 3, "E_BRAIN_DIR")
+}

@@ -105,6 +105,7 @@ aitk brain connect <vault folder> [flags]
 ```
 
 ```
+      --clear-recall-folders        forget the saved recall folders
       --recall-folder stringArray   vault folder whose hand-written notes the brief may recall (repeatable)
 ```
 

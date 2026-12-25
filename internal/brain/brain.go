@@ -52,9 +52,10 @@ func ConfigPath() string {
 func LoadPersonal() (Personal, error) {
 	var pc Personal
 	env := strings.TrimSpace(os.Getenv("AITK_BRAIN_DIR"))
-	if path := ConfigPath(); path != "" && env == "" {
-		if _, err := toml.DecodeFile(path, &pc); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return pc, apperr.New("E_BRAIN_CONFIG", apperr.ExitGate, "fix or delete "+path+", or run aitk brain connect <vault folder>", "cannot read %s: %v", path, err)
+	if env == "" {
+		var err error
+		if pc, err = LoadSaved(); err != nil {
+			return pc, err
 		}
 	}
 	if env != "" {
@@ -64,11 +65,22 @@ func LoadPersonal() (Personal, error) {
 	return pc, nil
 }
 
+// LoadSaved reads the settings file alone, whatever the environment says.
+func LoadSaved() (Personal, error) {
+	var pc Personal
+	if path := ConfigPath(); path != "" {
+		if _, err := toml.DecodeFile(path, &pc); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Personal{}, apperr.New("E_BRAIN_CONFIG", apperr.ExitGate, "fix or delete "+path+", or run aitk brain connect <vault folder>", "cannot read %s: %v", path, err)
+		}
+	}
+	return pc, nil
+}
+
 // SavePersonal writes the per-person settings.
 func SavePersonal(pc Personal) (string, error) {
 	path := ConfigPath()
 	if path == "" {
-		return "", apperr.New("E_BRAIN_CONFIG", apperr.ExitRuntime, "set XDG_CONFIG_HOME or HOME", "cannot find a config directory")
+		return "", apperr.New("E_BRAIN_CONFIG", apperr.ExitGate, "set XDG_CONFIG_HOME or HOME", "cannot find a config directory")
 	}
 	var b strings.Builder
 	b.WriteString("# aitk 2nd brain: this person's vault (never committed). See docs/how-to/brain.md.\n")
@@ -145,6 +157,9 @@ func usableDir(dir, root string) (string, error) {
 		r, err := filepath.EvalSymlinks(wt)
 		if err != nil {
 			r = wt
+		}
+		if within(r, filepath.Join(resolved, "aitk")) {
+			return "", apperr.New("E_BRAIN_DIR", apperr.ExitGate, "move the repository out of "+filepath.Join(resolved, "aitk"), "this repository is inside the vault's aitk folder, which aitk writes to: %s", r)
 		}
 		if within(resolved, r) {
 			return "", apperr.New("E_BRAIN_DIR", apperr.ExitGate, fix, "the vault folder %s is inside the repository; aitk would change the tree it verifies", dir)

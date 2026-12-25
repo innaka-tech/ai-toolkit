@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -24,6 +25,9 @@ func (a *app) brainCmd() *cobra.Command {
 	var folders []string
 	connect := &cobra.Command{Use: "connect <vault folder>", Short: "Connect your vault (per person, stored outside the repository)", Args: cobra.ExactArgs(1)}
 	connect.Flags().StringArrayVar(&folders, "recall-folder", nil, "vault folder whose hand-written notes the brief may recall (repeatable)")
+	var clear bool
+	connect.Flags().BoolVar(&clear, "clear-recall-folders", false, "forget the saved recall folders")
+	connect.MarkFlagsMutuallyExclusive("recall-folder", "clear-recall-folders")
 	connect.RunE = a.wrap(func(_ *cobra.Command, args []string) (*result, error) {
 		root := ""
 		p, perr := a.open()
@@ -44,12 +48,23 @@ func (a *app) brainCmd() *cobra.Command {
 				return nil, apperr.Usage("--recall-folder takes a folder inside the vault other than the vault itself or aitk/, e.g. Runbooks (got %q)", f)
 			}
 		}
+		// Connecting the same vault again keeps its recall folders unless told otherwise. A broken
+		// settings file is replaced: that is what connect is the fix for.
+		if saved, err := brain.LoadSaved(); err == nil && len(folders) == 0 && !clear && saved.Dir == resolved {
+			folders = saved.RecallFolders
+		}
 		path, err := brain.SavePersonal(brain.Personal{Dir: resolved, RecallFolders: folders})
 		if err != nil {
 			return nil, err
 		}
 		h := "connected " + resolved + "\nsettings: " + path
+		if len(folders) > 0 {
+			h += "\nrecall folders: " + strings.Join(folders, ", ")
+		}
 		var warns []string
+		if env := strings.TrimSpace(os.Getenv("AITK_BRAIN_DIR")); env != "" {
+			warns = append(warns, "AITK_BRAIN_DIR is set, so aitk uses "+env+" here, not the vault you just saved")
+		}
 		if perr == nil && !p.Config.BrainEnabled() {
 			warns = append(warns, "this project has not opted in: add [brain] enabled = true to aitk.toml")
 		}

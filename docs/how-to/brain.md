@@ -22,7 +22,7 @@ aitk brain status
 aitk brain sync
 ```
 
-`--recall-folder` names vault folders whose hand-written notes the brief may show (not the whole vault and not `aitk/`); without it only notes aitk wrote are recalled. `AITK_BRAIN_DIR` sets the vault for one shell, a container, or CI; the settings file, recall folders included, is then not read.
+`--recall-folder` names vault folders whose hand-written notes the brief may show (not the whole vault and not `aitk/`); without it only notes aitk wrote are recalled. Connecting the same vault again keeps them; `--clear-recall-folders` forgets them. `AITK_BRAIN_DIR` sets the vault for one shell, a container, or CI; the settings file, recall folders included, is then not read.
 
 The vault must be a folder on this machine (a sync app, a git clone of the vault, or the app's own folder) and outside the repository: aitk refuses a vault inside the repository, because writing there would change the tree it verifies.
 
