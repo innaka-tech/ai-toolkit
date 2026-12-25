@@ -6,7 +6,7 @@ profile: standard
 tags:
   - feature
 created: "2026-12-25T00:24:52Z"
-updated: "2026-12-25T00:58:41Z"
+updated: "2026-12-25T01:00:00Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -36,7 +36,7 @@ evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 74107
+    duration_ms: 78323
     summary: |-
       …it/v2/internal/fsx	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
@@ -45,12 +45,12 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.769s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.824s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.465s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.631s
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.522s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.638s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
@@ -67,8 +67,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-25T00:55:24Z"
-    tree: 4d504b834ee739d870c1f793d4a883b7e572adac6c3ee11a4de5c1c337b570a5
+    at: "2026-12-25T01:00:00Z"
+    tree: 2f4fd44261b1eaca18261c909947af062637e431535b65bfab5a8b438bf403dc
 ---
 
 ## Objective
