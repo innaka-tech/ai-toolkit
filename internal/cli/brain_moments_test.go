@@ -257,7 +257,7 @@ func TestAdrNewComparesOnlyWhenOptedIn(t *testing.T) {
 	}
 }
 
-func TestTaskNextStartRecallsAndFailuresPrintWarnings(t *testing.T) {
+func TestTaskNextStartRecallsAndAGoneVaultFailsNothing(t *testing.T) {
 	v := vault(t)
 	otherProject(t, v, "Ledger rows are immutable", "Unrelated finding about colours")
 	dir := brainRepo(t, true, "id = \"shop\"\n")
@@ -271,6 +271,13 @@ func TestTaskNextStartRecallsAndFailuresPrintWarnings(t *testing.T) {
 	t.Setenv("AITK_BRAIN_DIR", filepath.Join(v, "gone")) // an unreachable vault fails nothing
 	mustOK(t, aitk(t, dir, "task", "new", "Second ledger rows task"))
 	mustOK(t, aitk(t, dir, "goal", "add", "Outcome"))
+	os.Remove(filepath.Join(dir, "ok.txt"))
+	for i := 0; i < 2; i++ {
+		expect(t, aitk(t, dir, "check"), 1, "E_CHECK_FAILED")
+	}
+	id := data(aitk(t, dir, "task", "new", "Third ledger rows task"))["id"].(string)
+	mustOK(t, aitk(t, dir, "task", "block", data(r)["ready"].([]any)[0].(map[string]any)["id"].(string), "--reason", "waits"))
+	mustOK(t, aitk(t, dir, "task", "start", id))
 }
 
 func TestFailingCommandsPrintTheirWarnings(t *testing.T) {

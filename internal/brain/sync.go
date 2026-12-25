@@ -601,8 +601,10 @@ func tags(proj, typ string, extra ...string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, t := range append([]string{"aitk", proj, typ}, extra...) {
-		t = project.Slug(t, 40)
-		if t != "" && !seen[t] {
+		if strings.TrimSpace(t) == "" {
+			continue
+		}
+		if t = project.Slug(t, 40); !seen[t] {
 			seen[t] = true
 			out = append(out, t)
 		}

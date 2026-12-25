@@ -26,12 +26,29 @@ import (
 // A dated section of a changelog: "## [1.4.0] - 2026-12-21", or release-please's
 // "## [1.4.0](link) (2026-12-21)".
 var releaseRe = regexp.MustCompile(`^## \[?v?(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)\]?(?:\([^)]*\))? +(?:[-–—] +|\()(\d{4}-\d{2}-\d{2})`)
-var fenceRe = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+
+// A code fence, also one that starts on a list item or in a quote.
+var fenceRe = regexp.MustCompile("^\\s*(?:(?:[-*+>]|\\d+[.)])\\s+)*(`{3,}|~{3,})(.*)$")
 var linkRefRe = regexp.MustCompile(`^\[[^\]]+\]:\s`)
 
 type releaseSection struct {
 	version, date, body string
 	yanked              bool
+}
+
+// closes reports whether a code block that is open before these lines ends before the next
+// release heading: the fences up to there pair up, except the one that closes it.
+func closes(lines []string) bool {
+	n := 0
+	for _, l := range lines {
+		if releaseRe.MatchString(l) {
+			break
+		}
+		if m := fenceRe.FindStringSubmatch(l); m != nil && (m[1][0] == '~' || !strings.Contains(m[2], "`")) {
+			n++
+		}
+	}
+	return n%2 == 1
 }
 
 // releases reads the released (dated) sections of the changelog.
@@ -54,8 +71,12 @@ func releases(p *project.Project) []releaseSection {
 		}
 		body, open = nil, false
 	}
-	for _, l := range strings.Split(normalize(string(b)), "\n") {
+	lines := strings.Split(normalize(string(b)), "\n")
+	for i, l := range lines {
 		inFence := fence != ""
+		if inFence && releaseRe.MatchString(l) && !closes(lines[i+1:]) {
+			inFence, fence = false, "" // the block was never closed: it must not swallow older releases
+		}
 		if m := fenceRe.FindStringSubmatch(l); m != nil {
 			if !inFence {
 				if m[1][0] == '~' || !strings.Contains(m[2], "`") { // else it is inline code
@@ -157,6 +178,7 @@ const (
 	incidentFailed = ": the post-deploy check failed"
 	incidentOutput = "## Output (last lines)"
 	incidentCause  = "## Cause and fix"
+	lineLeftOut    = "[line left out: it may hold a credential]"
 	incidentTodo   = "Write down what was wrong and how it was fixed, then set `status: resolved` above and commit this file."
 )
 
@@ -166,6 +188,7 @@ var incidentExitRe = regexp.MustCompile(`The check exited -?\d+ after the deploy
 func incidentSays(title, body string) (string, string) {
 	title = strings.TrimSuffix(strings.TrimPrefix(title, incidentLead), incidentFailed)
 	body = incidentExitRe.ReplaceAllString(body, "")
+	body = strings.ReplaceAll(body, lineLeftOut, "")
 	output, cause, _ := strings.Cut(body, incidentCause)
 	return title, strings.TrimSpace(strings.TrimSpace(cause) + "\n" + strings.TrimSpace(strings.Replace(output, incidentOutput, "", 1)))
 }
@@ -184,7 +207,7 @@ func incidents(p *project.Project) []incident {
 		if err != nil {
 			continue
 		}
-		fm, body, ok := doc.Split(string(b))
+		fm, body, ok := doc.Split(strings.TrimPrefix(string(b), "\ufeff"))
 		if _, after, found := strings.Cut(body, "\n# "); !ok && found {
 			body = "# " + after // the frontmatter never closes: the text starts at the heading
 		}
@@ -238,8 +261,9 @@ func RecordIncident(p *project.Project, target, commit string, exit int, output 
 }
 
 // credentialRe finds credentials that verbose HTTP clients print and the secret scan does not
-// know: headers, bearer tokens, and passwords in URLs.
-var credentialRe = regexp.MustCompile(`(?i)\b(?:(?:proxy-)?authorization|(?:set-)?cookie|x-[a-z-]*(?:key|token|secret))["']?\s*[:=]|\bbearer\s+\S{8,}|://[^/\s:@]*:[^/\s@]+@`)
+// know: headers, bearer tokens, assignments anywhere in a line, and passwords in URLs. A line too
+// many left out costs little; a credential in git costs a lot.
+var credentialRe = regexp.MustCompile(`(?i)(?:(?:proxy-)?authorization|(?:set-)?cookie)["']?\s*[:=]|(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|signature)["']?\s*[:=]\s*["']?[^\s"'&;,]{4,}|\bbearer\s+\S{8,}|://[^/\s:@]*:[^/\s@]+@`)
 
 var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 
@@ -264,7 +288,7 @@ func outputTail(output string, n int) []string {
 		begins := strings.Contains(l, "-----BEGIN ")
 		if begins || inKey || credentialRe.MatchString(l) || len(secrets.ScanLine("output", i+1, l)) > 0 {
 			inKey = (begins || inKey) && !strings.Contains(l, "-----END ")
-			out = append(out, "[line left out: secret-like text]")
+			out = append(out, lineLeftOut)
 			continue
 		}
 		out = append(out, textx.Truncate(l, 300))

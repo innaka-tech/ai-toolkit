@@ -48,6 +48,23 @@ func TestReleasesReadRealChangelogs(t *testing.T) {
 	}
 }
 
+// A block that opens on a list item, or never closes, must not swallow the older releases: their
+// notes would be archived.
+func TestReleasesSurviveOddCodeBlocks(t *testing.T) {
+	for name, block := range map[string]string{
+		"list item":     "- ```sh\n  aitk x\n  ```",
+		"numbered item": "1. ~~~\n   aitk x\n   ~~~",
+		"never closed":  "```sh\naitk x",
+		"stray close":   "aitk x\n```",
+	} {
+		p := proj(t, map[string]string{"CHANGELOG.md": "## [1.2.0] - 2026-12-22\n\n" + block + "\n\n## [1.1.0] - 2026-12-21\n\n```sh\nmid\n```\n\n## [1.0.0] - 2026-12-20\n\n- first\n"})
+		got := releases(p)
+		if len(got) != 3 || strings.Contains(got[0].body, "mid") || !strings.Contains(got[1].body, "mid") {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
 func TestOutputTailLeavesCredentialsOut(t *testing.T) {
 	in := []string{
 		"progress 10%\rAPI_TOKEN=q8Zx7Lm2Pw9Vt4Rb6Yn1Kd3Hs5",
@@ -56,6 +73,8 @@ func TestOutputTailLeavesCredentialsOut(t *testing.T) {
 		"X-Api-Key: q8Zx7Lm2",
 		`{"authorization": "q8Zx7Lm2"}`,
 		"using bearer q8Zx7Lm2Pw9V",
+		"GET /health?access_token=q8Zx7Lm2Pw9V", "GET /health?a=1&api_key=q8Zx7Lm2Pw9V", "apikey: q8Zx7Lm2Pw9V", "Private-Token: q8Zx7Lm2",
+		"password=q8Zx7Lm2", "Server=db;User=sa;Password=q8Zx7Lm2;", "2026-12-25 API_TOKEN=q8Zx7Lm2Pw9V", `"db_password": "q8Zx7Lm2"`,
 		"GET https://ops:q8Zx7Lm2@db.internal/health",
 	}
 	got := strings.Join(outputTail(strings.Join(in, "\n")+"\nhealth: \x1b[31m503\x1b[0m at https://db.internal:8080/health", 40), "\n")
@@ -134,7 +153,7 @@ func vaultWith(t *testing.T, ns ...*note) *Vault {
 
 func TestIncidentRecallIgnoresTheFixedText(t *testing.T) {
 	p := proj(t, nil)
-	f, err := RecordIncident(p, "production", "abc", 7, "redis connection refused")
+	f, err := RecordIncident(p, "production", "abc", 7, "redis connection refused\nAuthorization: Basic abcdefgh")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +167,7 @@ func TestIncidentRecallIgnoresTheFixedText(t *testing.T) {
 	}
 	in = incidents(p)[0]
 	v := vaultWith(t, &note{front: front{Type: Incident, Date: "2026-12-24"}, Title: in.title, Body: in.body})
-	for _, q := range []string{"write the output file after commit", "run the deploy check command and write the last lines", "cause and fix of the failed deploy"} {
+	for _, q := range []string{"write the output file after commit", "run the deploy check command and write the last lines", "cause and fix of the failed deploy", "hold the credential in the form line", "open the production dashboard", "production incident dashboard"} {
 		if got := Recall(v, q, 5); len(got) != 0 {
 			t.Fatalf("%q matches only the fixed text: %+v", q, got)
 		}

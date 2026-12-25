@@ -147,9 +147,14 @@ func find(v *Vault, q search, limit int) []Recalled {
 				}
 			}
 			score := 0
-			// Title, text and tags; aitk's own tag is on every note and says nothing.
-			words := noteWords(title + " " + rest + " " + strings.Join(f.Tags, " "))
-			delete(words, "aitk")
+			// Title, text and tags. The tags every note of a kind has (aitk, incident, open) say nothing.
+			said := title + " " + rest
+			for _, t := range f.Tags {
+				if t != "aitk" && t != f.Type && t != f.State {
+					said += " " + t
+				}
+			}
+			words := noteWords(said)
 			for t := range terms {
 				if words[t] {
 					score++
