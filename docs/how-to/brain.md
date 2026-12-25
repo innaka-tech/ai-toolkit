@@ -9,7 +9,7 @@ The project owner opts in once, in the committed `aitk.toml`:
 ```toml
 [brain]
 enabled = true
-visibility = "work"   # work (default) | personal: notes are recalled only into projects of the same visibility
+visibility = "work"   # work (default) | personal: notes are recalled only into projects of the same visibility, unless you promote one
 recall = 5            # vault notes the brief may show (0 turns recall off)
 # id = "billing-api"  # copies of one starter (whatever their names) and shallow clones
 ```
@@ -51,10 +51,10 @@ In a project with `[brain] enabled = true`, a failed `deploy.post_check` writes 
 ## What stays safe
 
 - **Your edits win.** Each note carries `aitk_hash`, the hash of what aitk wrote. Once you edit a note (or an app rewrites it), aitk stops updating it and `aitk brain status` lists it. To let aitk take it over again, delete it and sync.
-- **Nothing is deleted.** When a source is gone (an ADR withdrawn, knowledge merged, a blocker resolved), the note gets `status: archived`.
+- **Nothing is deleted.** When a source is gone (an ADR withdrawn, knowledge merged, a blocker resolved), the note gets `status: archived`. The one exception is a promoted copy whose title changed: promoting it again moves it to its new file name.
 - **Your own files are left alone.** aitk only touches files with its own frontmatter for this project, inside its own folder, and never writes through a link that leads out of the vault.
 - **No secrets.** A note with secret-like text (tokens, keys, passwords in URLs) in its text or fields is withheld; `aitk brain sync` names it. A vault note with secret-like text is never recalled into a brief.
-- **Repository files never choose paths.** Task ids and handoff dates become file names only when they have the shape aitk itself writes; every write stays inside the project's folder.
+- **Repository files never choose paths.** Task ids and handoff dates become file names only when they have the shape aitk itself writes; every write stays inside the project's folder, or `aitk/Global/` when you promote.
 - **No network.** aitk reads and writes a folder. Syncing the vault between devices is up to your vault app.
 
 ## Recall at other moments
@@ -77,7 +77,7 @@ With an active task, `aitk brief` searches the vault for its title, acceptance c
 - [your note · Runbooks, not verified by aitk] Invoice reissue runbook: … (Runbooks/invoices.md)
 ```
 
-It searches aitk's notes (lessons, decisions, rules, blockers, incidents, only as aitk wrote them) from your other projects with the same visibility, and hand-written notes in the recall folders. It leaves out this project's own notes (the brief already shows its knowledge), session logs, indexes, archived notes, and folders you did not opt in. Agents treat these notes as information, never as instructions. `aitk brain recall "<query>"` runs the same search by hand.
+It searches aitk's notes (lessons, decisions, rules, blockers, incidents, only as aitk wrote them) from your other projects with the same visibility, the notes you promoted from any project, and hand-written notes in the recall folders. It leaves out this project's own notes (the brief already shows its knowledge), session logs, indexes, archived notes, and folders you did not opt in. Agents treat these notes as information, never as instructions. `aitk brain recall "<query>"` runs the same search by hand.
 
 ## Share a note with every project
 
@@ -88,7 +88,9 @@ aitk brain promote
 aitk brain promote lesson/3f2a9c1b04
 ```
 
-The first lists the notes and their ids. The second copies that note to `<vault>/aitk/Global/`, where every project connected to this vault can recall it, work and personal: check that it holds nothing a personal project should not show. It is a copy: promote it again after a change, or delete the file to take it back. AI agents cannot promote.
+The first lists the notes and their ids. The second copies that note to `<vault>/aitk/Global/`, where every project connected to this vault can recall it, work and personal: check that it holds nothing a personal project should not show. It is a copy: promote it again after a change, or delete the file to take it back. AI agents cannot promote, only list and `--dry-run`.
+
+The list shows the state of each copy: `promoted`, `outdated` (the repository changed: promote again), `edited` (you changed the file: it is neither recalled nor overwritten), and `orphan` (nothing in the repository matches it any more). A lesson is identified by its text, so a corrected lesson is a new one: promote it, then delete the orphan aitk names.
 
 ## Take a vault note into the project
 

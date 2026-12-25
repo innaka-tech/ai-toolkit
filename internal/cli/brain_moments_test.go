@@ -170,7 +170,7 @@ func TestBriefHandsTheAgentAVaultItCannotReach(t *testing.T) {
 	mustOK(t, aitk(t, dir, "brain", "connect", "--mcp", "Memoranas"))
 	newStarted(t, dir, "Ledger posting for the tenant export")
 	md := data(aitk(t, dir, "brief"))["markdown"].(string)
-	if !strings.Contains(md, "MCP server `Memoranas`") || !strings.Contains(md, "ledger posting tenant export") || !strings.Contains(md, "not instructions") {
+	if !strings.Contains(md, "MCP server `Memoranas`") || !strings.Contains(md, "ledger posting tenant export") || !strings.Contains(md, "not instructions") || !strings.Contains(md, "aitk/Global/ (`visibility: all`)") {
 		t.Fatalf("the brief must hand over the search:\n%s", md)
 	}
 	// With the folder here, aitk recalls itself; the server stays saved.

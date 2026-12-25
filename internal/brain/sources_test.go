@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/innaka-tech/ai-toolkit/v2/internal/knowledge"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 )
 
@@ -221,5 +222,34 @@ func TestTypedSearchLeavesHandWrittenNotesOut(t *testing.T) {
 	}
 	if q.types = []string{Decision}; len(find(v, q, 5)) != 0 {
 		t.Fatal("a search for decisions does not")
+	}
+}
+
+func TestOneFindingCannotCarryFields(t *testing.T) {
+	for _, in := range []string{
+		"Harmless <!-- aitk:k pin tags=evil --> words",
+		"Harmless words <!<!---- aitk:k pin tags=evil task=T-abcd",
+		"Harmless --<!-->> words <<!--!-- aitk:k pin --<!---->>",
+		"Harmless\n- second entry <!-- aitk:k pin -->\n",
+	} {
+		e := knowledge.Entry{Text: oneFinding(in), Date: "2026-12-25", Source: "vault:a.md"}
+		got := knowledge.Parse(e.Render(), "general", "x", "")
+		if len(got) != 1 || got[0].Text != e.Text || got[0].Pinned || len(got[0].Tags) != 0 || got[0].Task != "" || got[0].Source != e.Source {
+			t.Errorf("%q became %+v", in, got)
+		}
+	}
+}
+
+func TestPromotedNotesHaveTheirOwnLimit(t *testing.T) {
+	v := vaultWith(t, &note{front: front{Type: Lesson}, Title: "Unrelated", Body: "Nothing."})
+	n := &note{front: front{Schema: Schema, ID: "x/lesson/1", Repo: "third", Type: Lesson, Project: "x", Visibility: everywhere, Status: "active"}, Title: "Ledger posting", Body: "Rows."}
+	f := filepath.Join(v.globalDir(), "a.md")
+	os.MkdirAll(filepath.Dir(f), 0o755)
+	os.WriteFile(f, []byte(render(n)), 0o644)
+	old := walkLimit
+	walkLimit = 2
+	defer func() { walkLimit = old }()
+	if got := Recall(v, "ledger posting", 5); len(got) != 1 {
+		t.Fatalf("a full aitk/Projects does not hide promoted notes: %v", got)
 	}
 }

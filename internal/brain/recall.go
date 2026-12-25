@@ -129,7 +129,7 @@ func find(v *Vault, q search, limit int) []Recalled {
 				own := f.Project == v.Project && f.Repo == ""
 				visible := f.Visibility == v.Visibility
 				if within(path, global) { // a promoted copy, unless the note itself was found already
-					visible = f.Visibility == everywhere && !done[f.Repo+"\n"+f.ID]
+					visible = f.Visibility == everywhere && !done[f.Repo+"\n"+shortID(f.ID)]
 				}
 				if own || !visible || f.Status != "active" || f.Type == Sessions || f.Type == Index {
 					return nil
@@ -170,7 +170,7 @@ func find(v *Vault, q search, limit int) []Recalled {
 			}
 			r.Score = score
 			if verified {
-				done[f.Repo+"\n"+f.ID] = true
+				done[f.Repo+"\n"+shortID(f.ID)] = true
 			}
 			// A lesson's title is its first clause: do not show it twice.
 			if t := strings.TrimSuffix(title, "…"); len(t) > 20 && strings.HasPrefix(rest, t) && !strings.HasSuffix(title, "…") {
@@ -189,7 +189,10 @@ func find(v *Vault, q search, limit int) []Recalled {
 			}
 		}
 	}
+	walked := seen
+	seen = 0 // a full aitk/Projects must not hide what was promoted
 	visit(global, "")
+	seen = walked
 	for _, folder := range v.Folders {
 		folder = strings.Trim(filepath.ToSlash(strings.TrimSpace(folder)), "/")
 		if !ValidFolder(folder) {

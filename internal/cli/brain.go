@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -233,21 +234,20 @@ func (a *app) brainCmd() *cobra.Command {
 			}
 			var b strings.Builder
 			for _, n := range list {
-				mark := " "
-				if n.Promoted {
-					mark = "*"
+				fmt.Fprintf(&b, "%-10s %-28s %s\n", orElse(n.State, "-"), n.ID, n.Title)
+				if n.State == brain.Orphan || n.State == brain.Edited {
+					fmt.Fprintf(&b, "%-10s %s\n", "", n.Path)
 				}
-				fmt.Fprintf(&b, "%s %-28s %s\n", mark, n.ID, n.Title)
 			}
 			if len(list) == 0 {
 				b.WriteString("no lessons, rules or decisions yet")
 			} else {
-				b.WriteString("* promoted. Promote one with: aitk brain promote <id>")
+				b.WriteString("Promote one with: aitk brain promote <id>. outdated: promote it again. edited: not recalled. orphan: its source changed or is gone, delete the file")
 			}
 			return &result{data: list, human: b.String()}, nil
 		}
 		if !promoteDry {
-			if err := personOnly("aitk brain promote " + args[0]); err != nil {
+			if err := personOnly("aitk brain promote " + shellQuote(args[0])); err != nil {
 				return nil, err
 			}
 		}
@@ -256,12 +256,12 @@ func (a *app) brainCmd() *cobra.Command {
 			return nil, err
 		}
 		verb := "promoted"
-		if !n.Changed {
+		if !n.Written {
 			verb = "already promoted"
 		} else if promoteDry {
 			verb = "would promote"
 		}
-		return &result{data: n, human: fmt.Sprintf("%s %s: %s\n%s\nEvery project connected to this vault can recall it, work and personal. Delete that file to take it back.", verb, n.ID, n.Title, n.Path)}, nil
+		return &result{data: n, warnings: n.Warnings, human: fmt.Sprintf("%s %s: %s\n%s\nEvery project connected to this vault can recall it, work and personal. Delete that file to take it back.", verb, n.ID, n.Title, n.Path)}, nil
 	})
 
 	var importText string
@@ -274,7 +274,7 @@ func (a *app) brainCmd() *cobra.Command {
 	imp.RunE = a.wrap(func(_ *cobra.Command, args []string) (*result, error) {
 		open := a.open
 		if yes {
-			if err := personOnly("aitk brain import … --yes"); err != nil {
+			if err := personOnly(importCommand(args[0], importText, importTags)); err != nil {
 				return nil, err
 			}
 			open = a.openWrite
@@ -289,9 +289,6 @@ func (a *app) brainCmd() *cobra.Command {
 		}
 		im, err := brain.ReadImport(v, args[0], importText)
 		if err != nil {
-			return nil, err
-		}
-		if err := ops.GuardText("the note", im.Text, im.Path); err != nil {
 			return nil, err
 		}
 		e := knowledge.Entry{Text: im.Text, Date: task.Now()[:10], Tags: tagSlugs(importTags), Source: im.Source, Topic: "general"}
@@ -339,6 +336,26 @@ func personOnly(cmd string) error {
 		return apperr.New("E_BRAIN_AGENT", apperr.ExitGate, "ask the user to run it in their own terminal: "+cmd, "this is decided by a person, not by an AI agent (%s)", agent)
 	}
 	return nil
+}
+
+func importCommand(note, text string, tags []string) string {
+	cmd := "aitk brain import " + shellQuote(note)
+	if text != "" {
+		cmd += " --text " + shellQuote(text)
+	}
+	for _, t := range tags {
+		cmd += " --tag " + shellQuote(t)
+	}
+	return cmd + " --yes"
+}
+
+var plainArg = regexp.MustCompile(`^[A-Za-z0-9_./@%+=:-]+$`)
+
+func shellQuote(s string) string {
+	if plainArg.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 func (a *app) openBrain() (*project.Project, *brain.Vault, error) {

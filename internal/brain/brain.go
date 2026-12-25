@@ -2,7 +2,8 @@
 // verified, and recalls notes from it into the brief (docs/adr/0011, docs/how-to/brain.md).
 //
 // The repository is the source of truth: a sync renders the verified items again and writes only
-// what changed, below <vault>/aitk/Projects/<project>/. Nothing is read back into the repository.
+// what changed, below <vault>/aitk/Projects/<project>/. Only a person shares a note with every
+// project or takes a vault note into the repository (docs/adr/0012, person.go).
 package brain
 
 import (
