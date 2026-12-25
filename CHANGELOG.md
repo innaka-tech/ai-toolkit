@@ -15,7 +15,7 @@ aitk fills your 2nd brain: what a project verified is copied to your Markdown va
 - 2nd brain, more to save: goals, released changelog sections, and incidents. With `[brain] enabled`, a failed `deploy.post_check` writes `docs/ai/incidents/<time>-<target>.md` (without lines that look like credentials) for a person to complete. `aitk goal`, `aitk release` and that failure sync on their own, like close.
 - 2nd brain, recall when it helps: `aitk task start` shows related decisions and rules of other projects, `aitk adr new` similar decisions (also this project's own ADRs), and `aitk check` lessons and incidents from the second failure in a row.
 - 2nd brain behind an MCP server: `aitk brain connect --mcp <server>` (or `AITK_BRAIN_MCP`) makes the brief give the agent a ready search where aitk cannot reach the vault folder, such as a cloud session.
-- 2nd brain, decided by a person: `aitk brain promote` shares one lesson, rule or decision with all your projects (work and personal), and `aitk brain import` takes one hand-written vault note into the project's knowledge after a preview. AI agents cannot do either (ADR-0012).
+- 2nd brain, decided by a person: `aitk brain promote` shares one lesson, rule or decision with all your projects (work and personal), and `aitk brain import` takes one hand-written vault note into the project's knowledge (it previews by default; `--yes` writes). AI agents cannot do either (ADR-0012).
 
 ### Changed
 

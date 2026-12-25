@@ -1,18 +1,26 @@
 ---
 id: T-b7e9
 title: Release v2.15.0
-status: in_progress
+status: in_review
 profile: lite
 profile_pinned: true
 tags:
   - release
 created: "2026-12-25T01:46:08Z"
-updated: "2026-12-25T01:46:38Z"
+updated: "2026-12-25T01:49:21Z"
 created_by: claude-code
 workers:
   - claude-code
 branch: claude/epic-franklin-wwvbv3
 base: 7091b498012c22bf6ce7cc9bd569dfdce8121a53
+review:
+  passes:
+    - "n": 1
+      by: claude-code
+      at: "2026-12-25T01:49:21Z"
+      findings: 1
+      tree: 5386d7f5477cb9e2c865ce5da4242a555e7f0f8e1614b6e6dd7cc3990058ac07
+      independent: true
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
@@ -60,7 +68,7 @@ evidence:
 ---
 
 ## Objective
-(describe the outcome in one paragraph)
+v2.15.0 is ready to tag once PR 50 is merged: the CHANGELOG describes everything since v2.14.0.
 
 ## Acceptance criteria
 - [x] CHANGELOG has a dated 2.15.0 section with everything since v2.14.0
@@ -69,8 +77,8 @@ evidence:
 
 Impact: releases the 2nd brain (off by default), warnings on failing commands, and a secret scan that splits at every line break. This task itself only adds the CHANGELOG section.
 Security (STRIDE): the release carries T-hnvd, T-8h0f, T-5jzb and T-dpf1; their boundaries are repository to vault (secrets withheld), vault to brief (data, one line), and vault to repository (a person only). Raw deploy output is filtered before it reaches a committed incident file; the filter is best effort.
-Rollback: `aitk update` or the installer can pin v2.14.0; `[brain] enabled = false` turns the feature off; vault notes are plain Markdown.
-Validation: independent reviews of each task to 0, mutation checks, `aitk check`, `aitk audit`, CI on three systems at the final head.
+Rollback: install v2.14.0 again with the installer (`AITK_VERSION=v2.14.0`); `[brain] enabled = false` turns the feature off; vault notes are plain Markdown.
+Validation: independent reviews of each task to 0, mutation checks, `aitk check`, `aitk audit`, CI on three systems must pass at the final head before the merge.
 
 ## Notes
 
