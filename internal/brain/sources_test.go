@@ -65,6 +65,14 @@ func TestReleasesSurviveOddCodeBlocks(t *testing.T) {
 	}
 }
 
+func TestReleasesIgnoreExampleHeadings(t *testing.T) {
+	p := proj(t, map[string]string{"CHANGELOG.md": "## [1.2.0] - 2026-12-22\n\n```md\n## [1.1.0] - 2026-01-02\n- example new\n## [1.0.0] - 2026-01-01\n- example old\n```\n\n- after\n\n## [1.1.0] - 2026-12-21\n\n- real new\n\n## [1.0.0] - 2026-12-20\n\n- real old\n"})
+	got := releases(p)
+	if len(got) != 3 || !strings.Contains(got[0].body, "- after") || got[1].body != "- real new" || got[2].body != "- real old" {
+		t.Fatalf("examples in a code block are not releases: %+v", got)
+	}
+}
+
 func TestOutputTailLeavesCredentialsOut(t *testing.T) {
 	in := []string{
 		"progress 10%\rAPI_TOKEN=q8Zx7Lm2Pw9Vt4Rb6Yn1Kd3Hs5",
@@ -74,6 +82,8 @@ func TestOutputTailLeavesCredentialsOut(t *testing.T) {
 		`{"authorization": "q8Zx7Lm2"}`,
 		"using bearer q8Zx7Lm2Pw9V",
 		"GET /health?access_token=q8Zx7Lm2Pw9V", "GET /health?a=1&api_key=q8Zx7Lm2Pw9V", "apikey: q8Zx7Lm2Pw9V", "Private-Token: q8Zx7Lm2",
+		"> X-Auth-Key: q8Zx7Lm2", "x-functions-key: q8Zx7Lm2", "Ocp-Apim-Subscription-Key: q8Zx7Lm2", "2026-12-25 INFO SECRET_KEY=q8Zx7Lm2",
+		"app-1 | API_KEY_PROD=q8Zx7Lm2", `msg={\"password\":\"q8Zx7Lm2\"}`, "+ curl -u ops:q8Zx7Lm2 https://db.internal", "https://q8Zx7Lm2@errors.internal/1",
 		"password=q8Zx7Lm2", "Server=db;User=sa;Password=q8Zx7Lm2;", "2026-12-25 API_TOKEN=q8Zx7Lm2Pw9V", `"db_password": "q8Zx7Lm2"`,
 		"GET https://ops:q8Zx7Lm2@db.internal/health",
 	}

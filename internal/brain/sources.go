@@ -36,12 +36,13 @@ type releaseSection struct {
 	yanked              bool
 }
 
-// closes reports whether a code block that is open before these lines ends before the next
-// release heading: the fences up to there pair up, except the one that closes it.
+// closes reports whether a code block that is open before these lines ends in them: up to the
+// first release heading after a fence, the fences pair up, except the one that closes it.
+// Headings before any fence may be further examples in the same block.
 func closes(lines []string) bool {
 	n := 0
 	for _, l := range lines {
-		if releaseRe.MatchString(l) {
+		if n > 0 && releaseRe.MatchString(l) {
 			break
 		}
 		if m := fenceRe.FindStringSubmatch(l); m != nil && (m[1][0] == '~' || !strings.Contains(m[2], "`")) {
@@ -263,7 +264,7 @@ func RecordIncident(p *project.Project, target, commit string, exit int, output 
 // credentialRe finds credentials that verbose HTTP clients print and the secret scan does not
 // know: headers, bearer tokens, assignments anywhere in a line, and passwords in URLs. A line too
 // many left out costs little; a credential in git costs a lot.
-var credentialRe = regexp.MustCompile(`(?i)(?:(?:proxy-)?authorization|(?:set-)?cookie)["']?\s*[:=]|(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|signature)["']?\s*[:=]\s*["']?[^\s"'&;,]{4,}|\bbearer\s+\S{8,}|://[^/\s:@]*:[^/\s@]+@`)
+var credentialRe = regexp.MustCompile(`(?i)(?:(?:proxy-)?authorization|(?:set-)?cookie)["']?\s*[:=]|(?:password|passwd|passphrase|pwd|secret|token|apikey|accesskey|privatekey|[a-z0-9]+[_-]key|signature)(?:[_-][a-z0-9]+)*\\?["']?\s*[:=]\s*\\?["']?[^\s"'&;,]{4,}|\bbearer\s+\S{8,}|://[^/\s@]+@|\s(?:-u|--user)[\s=]+\S+:\S`)
 
 var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 
