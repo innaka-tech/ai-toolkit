@@ -5,6 +5,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Finding is one detected secret; Match is redacted.
@@ -50,6 +51,14 @@ var rules = []rule{
 
 // Allow markers: lines containing these are skipped.
 var allow = []string{"aitk:allow-secret", "gitleaks:allow"}
+
+// Lines splits text at every line break and control character but the tab, so that a secret at the
+// start of a line is seen there whatever ends the line before it (a lone CR, U+2028).
+func Lines(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return (unicode.IsControl(r) && r != '\t') || r == '\u2028' || r == '\u2029'
+	})
+}
 
 // ScanLine checks one line.
 func ScanLine(file string, n int, line string) []Finding {

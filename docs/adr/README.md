@@ -12,3 +12,5 @@ Format: [MADR 4](https://adr.github.io/madr/). One file per decision; never edit
 - [ADR-0008](0008-license-and-language.md): Apache-2.0; English by default
 - [ADR-0009](0009-task-ids.md): Short random task IDs
 - [ADR-0010](0010-defer-indonesian-cli.md): Ship v2.0 in English; Indonesian CLI output in v2.1
+- [ADR-0011](0011-sync-verified-project-memory-one-way-to-a-person-s-markdown.md): Sync verified project memory one way to a person's Markdown vault
+- [ADR-0012](0012-only-a-person-widens-what-the-vault-shares.md): Only a person promotes notes to every project or imports vault notes

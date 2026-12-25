@@ -23,11 +23,13 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/adr"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/apperr"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/audit"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/brain"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/brief"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/checkrun"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/compat"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/doctor"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/gates"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/gitx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/handoff"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/heal"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/knowledge"
@@ -135,19 +137,23 @@ func (a *app) fail(name string, err error, partial ...*result) {
 	}
 	a.code = ae.Exit
 	var data any
+	var warnings []string
 	if len(partial) > 0 && partial[0] != nil {
-		data = partial[0].data
+		data, warnings = partial[0].data, partial[0].warnings
 	}
 	if a.json {
 		e := map[string]any{"code": ae.Code, "message": ae.Message}
 		if ae.Fix != "" {
 			e["fix"] = ae.Fix
 		}
-		a.emit(map[string]any{"schema": "aitk.result/v1", "ok": false, "command": name, "data": data, "warnings": []string{}, "error": e})
+		a.emit(map[string]any{"schema": "aitk.result/v1", "ok": false, "command": name, "data": data, "warnings": nonNil(warnings), "error": e})
 		return
 	}
 	if len(partial) > 0 && partial[0] != nil && partial[0].human != "" {
 		fmt.Fprint(a.stdout, strings.TrimRight(partial[0].human, "\n")+"\n")
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(a.stderr, "warning: "+w)
 	}
 	fmt.Fprintf(a.stderr, "error[%s]: %s\n", ae.Code, ae.Message)
 	if ae.Fix != "" {
@@ -214,7 +220,7 @@ func (a *app) root() *cobra.Command {
 	root.PersistentFlags().StringVarP(&a.dir, "path", "C", "", "run as if started in this directory")
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.AddCommand(a.initCmd(), a.migrateCmd(), a.doctorCmd(), a.briefCmd(), a.taskCmd(), a.checkCmd(), a.closeCmd(),
-		a.reviewCmd(), a.knowledgeCmd(), a.adrCmd(), a.versionCmd(), a.mcpCmd(), a.adaptersCmd(), a.hooksCmd(), a.hookCmd(), a.ciCmd(), a.workCmd(), a.switchCmd(), a.reportCmd(), a.logCmd(), a.pluginCmd(), a.importCmd(), a.deployCmd(), a.uatCmd(), a.securityCmd(), a.auditCmd(), a.e2eCmd(), a.releaseCmd(), a.goalCmd(), a.runCmd(), a.impactCmd(), a.setupCmd(), a.promptCmd(), a.standardsCmd(), a.debtCmd(), a.slopCmd())
+		a.reviewCmd(), a.knowledgeCmd(), a.adrCmd(), a.versionCmd(), a.mcpCmd(), a.adaptersCmd(), a.hooksCmd(), a.hookCmd(), a.ciCmd(), a.workCmd(), a.switchCmd(), a.reportCmd(), a.logCmd(), a.pluginCmd(), a.importCmd(), a.deployCmd(), a.uatCmd(), a.securityCmd(), a.auditCmd(), a.e2eCmd(), a.releaseCmd(), a.goalCmd(), a.runCmd(), a.impactCmd(), a.setupCmd(), a.promptCmd(), a.standardsCmd(), a.debtCmd(), a.slopCmd(), a.brainCmd())
 	a.groupsAnswer(root)
 	// Under --json, help is an envelope too (stdout must hold exactly one JSON object).
 	defHelp := root.HelpFunc()
@@ -513,6 +519,7 @@ func (a *app) taskStart() *cobra.Command {
 		}
 		compat.Write(p)
 		res := &result{data: t, human: fmt.Sprintf("active: %s %s (%s)\nnext: aitk brief", t.ID, t.Title, t.Status)}
+		res.warnings = append(res.warnings, relatedToTask(p, t)...)
 		tasks, _ := task.List(p)
 		byID := map[string]*task.Task{}
 		for _, x := range tasks {
@@ -524,6 +531,15 @@ func (a *app) taskStart() *cobra.Command {
 		return res, nil
 	})
 	return c
+}
+
+// relatedToTask shows decisions and rules other projects made about the same subject.
+func relatedToTask(p *project.Project, t *task.Task) []string {
+	texts := append([]string{t.Title}, t.Tags...)
+	for _, c := range t.Criteria() {
+		texts = append(texts, c.Text)
+	}
+	return brain.ForTask(p, texts...)
 }
 
 func (a *app) taskNext() *cobra.Command {
@@ -574,6 +590,7 @@ func (a *app) taskNext() *cobra.Command {
 			}
 			compat.Write(p)
 			fmt.Fprintf(&b, "active: %s %s\nnext: aitk brief", t.ID, t.Title)
+			res.warnings = append(res.warnings, relatedToTask(p, t)...)
 		}
 		res.human = strings.TrimRight(b.String(), "\n")
 		return res, nil
@@ -819,6 +836,9 @@ func (a *app) checkCmd() *cobra.Command {
 			if r.Task == "" {
 				res.warnings = append(res.warnings, "no active task: evidence not recorded (aitk task start <id>)")
 			}
+			if r.Failures >= ops.StopAfterFailures { // someone may have met this failure before
+				res.warnings = append(res.warnings, brain.ForFailure(p, r.Summary)...)
+			}
 		}
 		return res, err
 	})
@@ -1049,13 +1069,14 @@ func (a *app) adrCmd() *cobra.Command {
 		if err := ops.GuardText("adr title", args[0]); err != nil {
 			return nil, err
 		}
+		similar := brain.ForDecision(p, args[0]) // before the new file is one of them
 		var r *adr.Record
 		err = ops.WithLock(p, func() error { var err error; r, err = adr.New(p, args[0]); return err })
 		if err != nil {
 			return nil, err
 		}
 		compat.Write(p)
-		return &result{data: r, human: "created " + r.File}, nil
+		return &result{data: r, human: "created " + r.File, warnings: similar}, nil
 	})
 	l := &cobra.Command{Use: "list", Short: "List ADRs", Args: cobra.NoArgs}
 	l.RunE = a.wrap(func(*cobra.Command, []string) (*result, error) {
@@ -1840,12 +1861,30 @@ func (a *app) deployCmd() *cobra.Command {
 			pr := run(pc)
 			data["post_check_exit_code"] = pr.ExitCode
 			if pr.ExitCode != 0 {
-				return &result{data: data}, apperr.New("E_DEPLOY_FAILED", apperr.ExitRuntime, "investigate the post-deploy check; consider rolling back", "post-deploy check failed (exit %d)", pr.ExitCode)
+				res := &result{data: data}
+				if p.Config.BrainEnabled() { // keep what happened: the project shares its lessons
+					file, err := brain.RecordIncident(p, args[0], gitx.Head(p.Root), pr.ExitCode, pr.Output)
+					if err != nil {
+						res.warnings = append(res.warnings, "the incident was not recorded: "+err.Error())
+					} else {
+						data["incident"] = file
+						res.human = withNotes("incident recorded: "+file+" (add the cause and the fix, then commit it)", brain.Auto(p))
+					}
+				}
+				return res, apperr.New("E_DEPLOY_FAILED", apperr.ExitRuntime, "investigate the post-deploy check; consider rolling back", "post-deploy check failed (exit %d)", pr.ExitCode)
 			}
 		}
 		return &result{data: data, human: fmt.Sprintf("deployed %s in %d ms", args[0], r.DurationMs)}, nil
 	})
 	return c
+}
+
+// withNotes adds a sync's notes to a command's output.
+func withNotes(human string, notes []string) string {
+	for _, n := range notes {
+		human += "\n" + n
+	}
+	return human
 }
 
 func (a *app) uatCmd() *cobra.Command {
@@ -2050,6 +2089,9 @@ func (a *app) releaseCmd() *cobra.Command {
 				default:
 					h += "\nwrote " + strings.Join(r.Written, ", ") + ". Review, then: aitk release --tag (or commit and tag yourself)"
 				}
+				if err == nil && !in.DryRun {
+					h = withNotes(h, brain.Auto(p))
+				}
 				res.human = h
 			}
 		}
@@ -2074,7 +2116,7 @@ func (a *app) goalCmd() *cobra.Command {
 			return nil, err
 		}
 		compat.Write(p)
-		return &result{data: g, human: fmt.Sprintf("added %s %s", g.ID, g.Title)}, nil
+		return &result{data: g, human: withNotes(fmt.Sprintf("added %s %s", g.ID, g.Title), brain.Auto(p))}, nil
 	})
 	list := &cobra.Command{Use: "list", Short: "Goals with task progress", Args: cobra.NoArgs}
 	list.RunE = a.wrap(func(*cobra.Command, []string) (*result, error) {
@@ -2104,7 +2146,7 @@ func (a *app) goalCmd() *cobra.Command {
 			return nil, err
 		}
 		compat.Write(p)
-		return &result{data: g, human: fmt.Sprintf("%s → %s", g.ID, g.Status)}, nil
+		return &result{data: g, human: withNotes(fmt.Sprintf("%s → %s", g.ID, g.Status), brain.Auto(p))}, nil
 	})
 	c.AddCommand(add, list, status)
 	return c

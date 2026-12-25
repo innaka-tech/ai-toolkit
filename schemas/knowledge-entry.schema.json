@@ -43,12 +43,8 @@
       "default": false
     },
     "source": {
-      "enum": [
-        "close",
-        "manual",
-        "migrated",
-        "plugin"
-      ]
+      "type": "string",
+      "pattern": "^(close|manual|migrated|plugin|vault:[^\\s<>]+)$"
     },
     "file": {
       "type": "string",

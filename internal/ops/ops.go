@@ -15,6 +15,7 @@ import (
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/agentsmd"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/apperr"
+	"github.com/innaka-tech/ai-toolkit/v2/internal/brain"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/checkrun"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/claims"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/compat"
@@ -61,7 +62,7 @@ func Tool() string {
 // (agents paste tokens into summaries and notes surprisingly often).
 func GuardText(what string, texts ...string) error {
 	for _, text := range texts {
-		for i, line := range strings.Split(text, "\n") {
+		for i, line := range secrets.Lines(text) {
 			if fs := secrets.ScanLine(what, i+1, line); len(fs) > 0 {
 				return apperr.New("E_SECRET", apperr.ExitGate, "remove the secret and refer to it by name (for example the environment variable that holds it)",
 					"%s contains what looks like a credential (%s: %s); it was not recorded", what, fs[0].Rule, fs[0].Match)
@@ -185,6 +186,7 @@ func Init(dir, name, check string, dryRun bool) (*InitResult, error) {
 	cfg += "\n[risk]\n# Changes matching these globs make a task \"strict\" (risk analysis + independent review).\nsensitive_paths = []\n"
 	cfg += "\n# End-to-end tests, slower than the check: aitk check runs them after a passing check when the task's\n# profile needs them (required: strict by default | standard | all | off), and close waits for them.\n# [e2e]\n# cmd = \"npx playwright test\"\n"
 	cfg += "\n[quality]\n# Tasks of these profiles need review passes until one finds 0 before they are done:\n# standard (default) | strict | off (strict and off: only strict work, which always needs two passes, one clean (0 findings) by a different tool).\nreview = \"standard\"\n"
+	cfg += "\n# 2nd brain: copy verified lessons, decisions and rules to each person's Markdown vault (they run\n# aitk brain connect <folder> once), and recall related notes into the brief (docs/how-to/brain.md).\n# [brain]\n# enabled = true\n# visibility = \"work\"   # work | personal: notes are recalled only into projects of the same visibility\n# recall = 5            # vault notes the brief may show (0 = off)\n"
 	cfg += "\n# How agents work and talk here, applied in every aitk brief (docs/how-to/assistant.md).\n# [assistant]\n# character = \"full\"    # lite | full | ultra | off\n# talk = \"normal\"       # normal | lite | caveman\n# auto_persona = true   # the brief picks the personas the task needs\n"
 	state := map[string]any{"schema_version": 2, "project": map[string]any{"name": project.Slug(name, 62)}}
 	stateJSON, _ := json.MarshalIndent(state, "", "  ")
@@ -600,6 +602,13 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 		return nil, apperr.Usage("--status only accepts in_progress or blocked (to hand over unfinished work)")
 	}
 	var res *CloseResult
+	var closeErr error
+	defer func() {
+		// The 2nd brain copies what a successful close recorded; it never fails the close.
+		if res != nil && res.Handoff != "" && closeErr == nil {
+			res.Notes = append(res.Notes, brain.Auto(p)...)
+		}
+	}()
 	defer func() {
 		if res == nil || res.Handoff == "" || len(p.Config.Plugins.Enabled) == 0 {
 			return
@@ -758,6 +767,7 @@ func Close(p *project.Project, in CloseInput) (*CloseResult, error) {
 		}
 		return session.Save(p, s)
 	})
+	closeErr = err
 	return res, err
 }
 

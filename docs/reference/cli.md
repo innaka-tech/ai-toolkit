@@ -88,6 +88,86 @@ aitk audit install [flags]
       --no-brew      download the release binary even when Homebrew is available
 ```
 
+## `aitk brain`
+
+2nd brain: copy verified lessons, decisions and rules to your Markdown vault, and recall related notes
+
+```
+aitk brain
+```
+
+## `aitk brain connect`
+
+Connect your vault (per person, stored outside the repository)
+
+```
+aitk brain connect [vault folder] [flags]
+```
+
+```
+      --clear-recall-folders        forget the saved recall folders
+      --mcp string                  MCP server that serves the vault: where aitk cannot reach the folder, the brief asks the agent to search it ("" forgets it)
+      --recall-folder stringArray   vault folder whose hand-written notes the brief may recall (repeatable)
+```
+
+## `aitk brain import`
+
+Take one hand-written vault note into this project's knowledge (preview; --yes writes it, a person only)
+
+```
+aitk brain import <note in the vault> [flags]
+```
+
+```
+      --tag stringArray   tag (repeatable); the first tag is the topic
+      --text string       the finding in your words, instead of the note's text (needed for a long note)
+      --yes               write it to docs/ai/knowledge/_inbox.md
+```
+
+## `aitk brain promote`
+
+Share one lesson, rule or decision with all your projects, work and personal (a person only; without a note: list them)
+
+```
+aitk brain promote [note] [flags]
+```
+
+```
+      --dry-run   show what would be written
+```
+
+## `aitk brain recall`
+
+Search your vault: notes from other projects and the folders you opted in
+
+```
+aitk brain recall "<query>" [flags]
+```
+
+```
+      --limit int   max results (default 10)
+```
+
+## `aitk brain status`
+
+Show whether this project syncs to your vault, and where
+
+```
+aitk brain status
+```
+
+## `aitk brain sync`
+
+Write what this project verified to your vault (aitk close does this on its own)
+
+```
+aitk brain sync [flags]
+```
+
+```
+      --dry-run   show what would change
+```
+
 ## `aitk brief`
 
 Print the bounded session brief: start every session here
