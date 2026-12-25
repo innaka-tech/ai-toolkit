@@ -24,7 +24,11 @@ func TestCleanNeedsTheSameRepository(t *testing.T) {
 }
 
 func TestRecallLimitCountsFolders(t *testing.T) {
-	v := &Vault{Dir: t.TempDir(), Project: "me", Repo: "r", Visibility: "work", Folders: []string{"Notes"}}
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // as Open does; the macOS temp folder is a link
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &Vault{Dir: dir, Project: "me", Repo: "r", Visibility: "work", Folders: []string{"Notes"}}
 	old := walkLimit
 	walkLimit = 3
 	defer func() { walkLimit = old }()
