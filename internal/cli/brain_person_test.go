@@ -170,6 +170,7 @@ func TestBrainImport(t *testing.T) {
 	}
 	expect(t, aitk(t, dir, "brain", "import", "Copy.md", "--text", "Set\nDB_PASSWORD=Zk3qP9vLx7Rt2WmB", "--yes"), 2, "E_BRAIN_NOTE")
 	expect(t, aitk(t, dir, "brain", "import", "Long.md", "--text", "Set\nDB_PASSWORD=Zk3qP9vLx7Rt2WmB", "--yes"), 3, "E_SECRET")
+	expect(t, aitk(t, dir, "knowledge", "add", "Staging\rDB_PASSWORD=Zk3qP9vLx7Rt2WmB"), 3, "E_SECRET")
 	write(t, v, token+".md", "# Fine\n\ntext\n")
 	expect(t, aitk(t, dir, "brain", "import", token+".md", "--yes"), 3, "E_SECRET")
 	if runtime.GOOS != "windows" {
@@ -261,6 +262,21 @@ func TestBrainPromoteReportsOrphansAndKeepsPersonsFiles(t *testing.T) {
 		t.Fatalf("nothing is replaced, and the fix fits: %s", r.stdout)
 	}
 	write(t, dir, "aitk.toml", cfg)
+
+	// Renamed in place, it is the person's file: not listed as promoted, since nothing recalls it.
+	moved := filepath.Join(v, filepath.FromSlash(strings.Replace(copyPath, "wait-50-seconds", "my-name", 1)))
+	if err := os.Rename(filepath.Join(v, filepath.FromSlash(copyPath)), moved); err != nil {
+		t.Fatal(err)
+	}
+	if s := states(t, dir); s[fixed] != "" {
+		t.Fatalf("a renamed copy is not promoted: %v", s)
+	}
+	mustOK(t, aitk(t, dir, "brain", "promote", fixed))
+	write(t, v, "aitk/Global/Lessons/"+filepath.Base(moved), before+"\nedited\n")
+	if s := states(t, dir); s[fixed] != "promoted" {
+		t.Fatalf("the person's file never stands in for aitk's: %v", s)
+	}
+	os.Remove(moved)
 
 	// An edited heading is still that copy.
 	write(t, v, copyPath, strings.Replace(before, "# Wait 50", "# My wait 50", 1))

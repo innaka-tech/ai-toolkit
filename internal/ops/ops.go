@@ -62,7 +62,7 @@ func Tool() string {
 // (agents paste tokens into summaries and notes surprisingly often).
 func GuardText(what string, texts ...string) error {
 	for _, text := range texts {
-		for i, line := range strings.Split(text, "\n") {
+		for i, line := range secrets.Lines(text) {
 			if fs := secrets.ScanLine(what, i+1, line); len(fs) > 0 {
 				return apperr.New("E_SECRET", apperr.ExitGate, "remove the secret and refer to it by name (for example the environment variable that holds it)",
 					"%s contains what looks like a credential (%s: %s); it was not recorded", what, fs[0].Rule, fs[0].Match)

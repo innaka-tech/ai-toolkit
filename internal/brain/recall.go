@@ -104,7 +104,7 @@ func find(v *Vault, q search, limit int) []Recalled {
 				return nil
 			}
 			text := normalize(string(b))
-			for i, l := range scanLines(rel(v.Dir, path) + "\n" + text) {
+			for i, l := range secrets.Lines(rel(v.Dir, path) + "\n" + text) {
 				if len(secrets.ScanLine(path, i+1, l)) > 0 {
 					return nil // never carry a secret from the vault into an agent's context
 				}
@@ -243,14 +243,6 @@ func clip(s string, n int) string {
 		return r
 	}, s)
 	return textx.Truncate(strings.Join(strings.Fields(s), " "), n)
-}
-
-// scanLines splits text at everything clip joins, so that a secret at the start of a line is seen
-// there, whatever ends the line before it.
-func scanLines(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool {
-		return (unicode.IsControl(r) && r != '\t') || r == '\u2028' || r == '\u2029'
-	})
 }
 
 // shown are the kinds of aitk note recall may show.

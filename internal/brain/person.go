@@ -105,10 +105,13 @@ func globalCopies(v *Vault) (map[string]globalCopy, error) {
 		}
 		_, body, _ := doc.Split(text)
 		title, _ := titleAndBody(body, d.Name())
-		// The folder and the end of the name, not the title: an edited heading is still that copy.
+		c := globalCopy{path: at, text: text, title: clip(title, 300), front: f, clean: clean(v, text, f.ID)}
 		own := filepath.Join(root, filepath.FromSlash(globalRel(f, title)))
-		if samePath(filepath.Dir(at), filepath.Dir(own)) && at[max(0, len(at)-10):] == own[len(own)-10:] {
-			out[shortID(f.ID)] = globalCopy{path: at, text: text, title: clip(title, 300), front: f, clean: clean(v, text, f.ID)}
+		if samePath(at, own) {
+			out[shortID(f.ID)] = c
+		} else if _, found := out[shortID(f.ID)]; !found && f.Type == Lesson && !c.clean &&
+			samePath(filepath.Dir(at), filepath.Dir(own)) && strings.HasSuffix(at, own[len(own)-10:]) {
+			out[shortID(f.ID)] = c // a lesson's file is named after its title: an edited heading is still that copy
 		}
 		return nil
 	})
@@ -310,8 +313,11 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	}
 	// Scan the lines before they are joined: many secret rules look at the start of a line.
 	im.Text = oneFinding(text)
-	for i, l := range append(scanLines(written), im.Text, im.Path) {
+	for i, l := range append(secrets.Lines(written), im.Text, im.Path) {
 		if fs := secrets.ScanLine(im.Path, i+1, l); len(fs) > 0 {
+			if written == text {
+				return nil, apperr.New("E_SECRET", apperr.ExitGate, "say the finding without the secret, and refer to it by name", "--text has secret-like text (%s); it was not imported", fs[0].Rule)
+			}
 			return nil, apperr.New("E_SECRET", apperr.ExitGate, "remove the secret from the note, or say the finding without it: --text \"<finding>\"", "%s has secret-like text (%s); it was not imported", im.Path, fs[0].Rule)
 		}
 	}
