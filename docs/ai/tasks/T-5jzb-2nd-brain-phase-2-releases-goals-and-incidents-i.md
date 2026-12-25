@@ -6,12 +6,49 @@ profile: standard
 tags:
   - feature
 created: "2026-12-25T00:24:52Z"
-updated: "2026-12-25T00:24:52Z"
+updated: "2026-12-25T00:29:16Z"
 created_by: claude-code
 workers:
   - claude-code
 branch: claude/epic-franklin-wwvbv3
 base: ff07cd72f3877689294b864e725b9f57871af882
+evidence:
+  check:
+    cmd: go vet ./... && go test -short ./...
+    exit_code: 0
+    duration_ms: 69338
+    summary: |-
+      …lkit/v2/internal/fsx	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/gitx	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	0.484s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.762s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.460s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.542s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/release	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/schema	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/session	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/slash	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/slop	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/standards	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/style	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/task	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/textx	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
+    at: "2026-12-25T00:29:16Z"
+    tree: 86993f8f9505664d8c8593279ad66f918d037c9952866da2fc35ff8abc70b61c
 ---
 
 ## Objective

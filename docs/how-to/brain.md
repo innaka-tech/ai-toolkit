@@ -82,3 +82,11 @@ It searches aitk's notes (lessons, decisions, rules, blockers, only as aitk wrot
 ## Vaults reachable only through an app (MCP)
 
 If your vault is only reachable through an app's MCP server, point `aitk brain connect` at a local copy of the vault (most vault apps keep one, or sync it with git), so aitk can write the notes there and the app picks them up.
+
+Where no copy can exist, such as a cloud session, name the MCP server instead:
+
+```bash
+aitk brain connect --mcp Memoranas
+```
+
+or set `AITK_BRAIN_MCP=Memoranas` in that environment. When the project opted in, a task is active and no vault folder is usable, `aitk brief` then gives the agent the server and the words to search for. aitk itself makes no network call, so it cannot check those results (visibility, edited notes), and nothing is written to the vault from there: the notes arrive with the next `aitk brain sync` on a machine that has the folder.
