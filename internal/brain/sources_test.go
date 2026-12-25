@@ -84,6 +84,7 @@ func TestOutputTailLeavesCredentialsOut(t *testing.T) {
 		"GET /health?access_token=q8Zx7Lm2Pw9V", "GET /health?a=1&api_key=q8Zx7Lm2Pw9V", "apikey: q8Zx7Lm2Pw9V", "Private-Token: q8Zx7Lm2",
 		"> X-Auth-Key: q8Zx7Lm2", "x-functions-key: q8Zx7Lm2", "Ocp-Apim-Subscription-Key: q8Zx7Lm2", "2026-12-25 INFO SECRET_KEY=q8Zx7Lm2",
 		"app-1 | API_KEY_PROD=q8Zx7Lm2", `msg={\"password\":\"q8Zx7Lm2\"}`, "+ curl -u ops:q8Zx7Lm2 https://db.internal", "https://q8Zx7Lm2@errors.internal/1",
+		`msg={\"authorization\":\"Basic q8Zx7Lm2\"}`, `msg={\"cookie\":\"q8Zx7Lm2\"}`, "secretKey: q8Zx7Lm2Pw9V",
 		"password=q8Zx7Lm2", "Server=db;User=sa;Password=q8Zx7Lm2;", "2026-12-25 API_TOKEN=q8Zx7Lm2Pw9V", `"db_password": "q8Zx7Lm2"`,
 		"GET https://ops:q8Zx7Lm2@db.internal/health",
 	}
@@ -93,6 +94,11 @@ func TestOutputTailLeavesCredentialsOut(t *testing.T) {
 	}
 	if !strings.Contains(got, "progress 10%") || !strings.Contains(got, "health: 503 at https://db.internal:8080/health") {
 		t.Fatalf("the rest is kept, without colour codes:\n%s", got)
+	}
+	for _, l := range []string{"HTTP/1.1 503 Service Unavailable", "content-type: application/json", `{"status":"down","db":"timeout"}`, "ERROR: duplicate key value violates unique constraint", "connect ECONNREFUSED 127.0.0.1:5432", "token expired"} {
+		if got := outputTail(l, 40); got[0] != l {
+			t.Fatalf("ordinary output is kept: %q became %q", l, got[0])
+		}
 	}
 	var long []string
 	for i := 1; i <= 100; i++ {

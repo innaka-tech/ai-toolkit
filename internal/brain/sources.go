@@ -264,7 +264,7 @@ func RecordIncident(p *project.Project, target, commit string, exit int, output 
 // credentialRe finds credentials that verbose HTTP clients print and the secret scan does not
 // know: headers, bearer tokens, assignments anywhere in a line, and passwords in URLs. A line too
 // many left out costs little; a credential in git costs a lot.
-var credentialRe = regexp.MustCompile(`(?i)(?:(?:proxy-)?authorization|(?:set-)?cookie)["']?\s*[:=]|(?:password|passwd|passphrase|pwd|secret|token|apikey|accesskey|privatekey|[a-z0-9]+[_-]key|signature)(?:[_-][a-z0-9]+)*\\?["']?\s*[:=]\s*\\?["']?[^\s"'&;,]{4,}|\bbearer\s+\S{8,}|://[^/\s@]+@|\s(?:-u|--user)[\s=]+\S+:\S`)
+var credentialRe = regexp.MustCompile(`(?i)(?:(?:proxy-)?authorization|(?:set-)?cookie)\\?["']?\s*[:=]|(?:password|passwd|passphrase|pwd|secret|token|apikey|accesskey|secretkey|privatekey|[a-z0-9]+[_-]key|signature)(?:[_-][a-z0-9]+)*\\?["']?\s*[:=]\s*\\?["']?[^\s"'&;,]{4,}|\bbearer\s+\S{8,}|://[^/\s@]+@|\s(?:-u|--user)[\s=]+\S+:\S`)
 
 var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 
