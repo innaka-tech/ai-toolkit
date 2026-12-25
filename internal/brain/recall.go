@@ -37,7 +37,7 @@ const (
 var walkLimit = maxFiles // files and folders one recall visits; a variable for tests
 
 // Recall finds the notes most related to query: aitk's notes from other projects of the same
-// visibility, and hand-written notes in the folders the person opted in. This project's own
+// visibility, notes a person promoted to every project, and hand-written notes in the folders the person opted in. This project's own
 // notes are left out (the brief already shows its knowledge), and so are session logs, indexes
 // and archived notes.
 func Recall(v *Vault, query string, limit int) []Recalled {
@@ -62,6 +62,7 @@ func find(v *Vault, q search, limit int) []Recalled {
 	var out []Recalled
 	seen := 0
 	done := map[string]bool{}
+	global := v.globalDir()
 	visit := func(root string, manualFrom string) {
 		if err := insideVault(v, root); err != nil {
 			return
@@ -122,11 +123,15 @@ func find(v *Vault, q search, limit int) []Recalled {
 			}
 			switch {
 			case manualFrom == "" && !verified:
-				return nil // below aitk/Projects/ only aitk's unchanged notes
+				return nil // below aitk/ only aitk's unchanged notes
 			case verified:
 				// This project's own notes: its folder, written from this repository.
 				own := f.Project == v.Project && f.Repo == ""
-				if own || f.Visibility != v.Visibility || f.Status != "active" || f.Type == Sessions || f.Type == Index {
+				visible := f.Visibility == v.Visibility
+				if within(path, global) { // a promoted copy, unless the note itself was found already
+					visible = f.Visibility == everywhere && !done[f.Repo+"\n"+f.ID]
+				}
+				if own || !visible || f.Status != "active" || f.Type == Sessions || f.Type == Index {
 					return nil
 				}
 				if !shown[f.Type] || (types != nil && !slices.Contains(types, f.Type)) {
@@ -164,6 +169,9 @@ func find(v *Vault, q search, limit int) []Recalled {
 				return nil
 			}
 			r.Score = score
+			if verified {
+				done[f.Repo+"\n"+f.ID] = true
+			}
 			// A lesson's title is its first clause: do not show it twice.
 			if t := strings.TrimSuffix(title, "…"); len(t) > 20 && strings.HasPrefix(rest, t) && !strings.HasSuffix(title, "…") {
 				rest = strings.TrimLeft(rest[len(t):], ".;: ")
@@ -181,6 +189,7 @@ func find(v *Vault, q search, limit int) []Recalled {
 			}
 		}
 	}
+	visit(global, "")
 	for _, folder := range v.Folders {
 		folder = strings.Trim(filepath.ToSlash(strings.TrimSpace(folder)), "/")
 		if !ValidFolder(folder) {

@@ -5,6 +5,8 @@ date: 2026-12-24
 
 # ADR-0011: Sync verified project memory one way to a person's Markdown vault
 
+Amended by [ADR-0012](0012-only-a-person-widens-what-the-vault-shares.md): a person, never aitk on its own, may promote a note to every project and import a vault note.
+
 ## Context and Problem Statement
 
 People keep a "2nd brain": a vault of Markdown notes (Memora, Obsidian, Logseq, Foam, or a plain folder). What aitk verifies in one repository (lessons, decisions, rules, what was done, what is blocked) stays in that repository, so a person cannot find it next to their other notes, and an agent working in project B never learns what project A already found out.

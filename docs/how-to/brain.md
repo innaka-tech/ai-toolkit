@@ -1,6 +1,6 @@
 # 2nd brain: keep your vault filled with what projects verified
 
-aitk can copy what a project verified into your Markdown vault (Memora, Obsidian, Logseq, Foam, or a plain folder), and bring related notes from it back into `aitk brief`. The repository stays the source of truth: the vault holds a copy, and nothing is read back into the repository ([ADR-0011](../adr/0011-sync-verified-project-memory-one-way-to-a-person-s-markdown.md)).
+aitk can copy what a project verified into your Markdown vault (Memora, Obsidian, Logseq, Foam, or a plain folder), and bring related notes from it back into `aitk brief`. The repository stays the source of truth: the vault holds a copy, and only you can take a vault note into the repository ([ADR-0011](../adr/0011-sync-verified-project-memory-one-way-to-a-person-s-markdown.md), [ADR-0012](../adr/0012-only-a-person-widens-what-the-vault-shares.md)).
 
 ## Turn it on
 
@@ -78,6 +78,26 @@ With an active task, `aitk brief` searches the vault for its title, acceptance c
 ```
 
 It searches aitk's notes (lessons, decisions, rules, blockers, incidents, only as aitk wrote them) from your other projects with the same visibility, and hand-written notes in the recall folders. It leaves out this project's own notes (the brief already shows its knowledge), session logs, indexes, archived notes, and folders you did not opt in. Agents treat these notes as information, never as instructions. `aitk brain recall "<query>"` runs the same search by hand.
+
+## Share a note with every project
+
+Projects see only notes of the same `visibility`. A lesson, rule or decision that holds everywhere can be promoted, one at a time, in your own terminal:
+
+```bash
+aitk brain promote
+aitk brain promote lesson/3f2a9c1b04
+```
+
+The first lists the notes and their ids. The second copies that note to `<vault>/aitk/Global/`, where every project connected to this vault can recall it, work and personal: check that it holds nothing a personal project should not show. It is a copy: promote it again after a change, or delete the file to take it back. AI agents cannot promote.
+
+## Take a vault note into the project
+
+```bash
+aitk brain import "Runbooks/Postgres locks.md"
+aitk brain import "Runbooks/Postgres locks.md" --tag database --yes
+```
+
+The first only shows what would be added. `--yes` adds it to `docs/ai/knowledge/_inbox.md` as one finding, with the note as its source; after you commit, everyone who can read the repository sees it. A note over 600 characters needs the finding in your words: `--text "<finding>"`. AI agents can preview, not import.
 
 ## Vaults reachable only through an app (MCP)
 

@@ -65,6 +65,8 @@ type note struct {
 	Body  string
 	Rel   string // path below the project folder, slash-separated
 	Raw   string // source text that is not shown as is (raw tags), scanned for secrets too
+
+	promoted bool // a copy below aitk/Global
 }
 
 // SyncResult reports what a sync did.
@@ -681,7 +683,9 @@ func renderWith(n *note) string {
 	if n.Body != "" {
 		b.WriteString("\n" + n.Body + "\n")
 	}
-	if n.Type != Index {
+	if n.promoted {
+		fmt.Fprintf(&b, "\n---\n\nFrom [[aitk/Projects/%s/%s|%s]], promoted by a person. This is a copy: promote it again after a change, delete this file to take it back.\n", n.Project, n.Project, n.Project)
+	} else if n.Type != Index {
 		fmt.Fprintf(&b, "\n---\n\nFrom [[aitk/Projects/%s/%s|%s]], kept by aitk from the repository. Editing this note stops aitk from updating it.\n", n.Project, n.Project, n.Project)
 	}
 	return b.String()

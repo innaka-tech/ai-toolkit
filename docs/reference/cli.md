@@ -110,6 +110,32 @@ aitk brain connect [vault folder] [flags]
       --recall-folder stringArray   vault folder whose hand-written notes the brief may recall (repeatable)
 ```
 
+## `aitk brain import`
+
+Take one hand-written vault note into this project's knowledge (preview; --yes writes it, a person only)
+
+```
+aitk brain import <note in the vault> [flags]
+```
+
+```
+      --tag stringArray   tag (repeatable); the first tag is the topic
+      --text string       the finding in your words, instead of the note's text (needed for a long note)
+      --yes               write it to docs/ai/knowledge/_inbox.md
+```
+
+## `aitk brain promote`
+
+Share one lesson, rule or decision with all your projects, work and personal (a person only; without a note: list them)
+
+```
+aitk brain promote [note] [flags]
+```
+
+```
+      --dry-run   show what would be written
+```
+
 ## `aitk brain recall`
 
 Search your vault: notes from other projects and the folders you opted in
