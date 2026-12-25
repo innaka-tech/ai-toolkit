@@ -1,0 +1,92 @@
+---
+id: T-b7e9
+title: Release v2.15.0
+status: in_progress
+profile: lite
+profile_pinned: true
+tags:
+  - release
+created: "2026-12-25T01:46:08Z"
+updated: "2026-12-25T01:46:38Z"
+created_by: claude-code
+workers:
+  - claude-code
+branch: claude/epic-franklin-wwvbv3
+base: 7091b498012c22bf6ce7cc9bd569dfdce8121a53
+evidence:
+  check:
+    cmd: go vet ./... && go test -short ./...
+    exit_code: 0
+    duration_ms: 2728
+    summary: |-
+      …internal/fsx	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/gitx	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/release	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/schema	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/session	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/slash	(cached)
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/slop	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/standards	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/style	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/task	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/textx	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
+    at: "2026-12-25T01:46:15Z"
+    tree: 5386d7f5477cb9e2c865ce5da4242a555e7f0f8e1614b6e6dd7cc3990058ac07
+  audit:
+    at: "2026-12-25T01:46:37Z"
+    passed: true
+    tree: 5386d7f5477cb9e2c865ce5da4242a555e7f0f8e1614b6e6dd7cc3990058ac07
+    results:
+      - name: aitk secret scan (tracked files)
+        exit_code: 0
+---
+
+## Objective
+(describe the outcome in one paragraph)
+
+## Acceptance criteria
+- [x] CHANGELOG has a dated 2.15.0 section with everything since v2.14.0
+
+## Risk
+
+Impact: releases the 2nd brain (off by default), warnings on failing commands, and a secret scan that splits at every line break. This task itself only adds the CHANGELOG section.
+Security (STRIDE): the release carries T-hnvd, T-8h0f, T-5jzb and T-dpf1; their boundaries are repository to vault (secrets withheld), vault to brief (data, one line), and vault to repository (a person only). Raw deploy output is filtered before it reaches a committed incident file; the filter is best effort.
+Rollback: `aitk update` or the installer can pin v2.14.0; `[brain] enabled = false` turns the feature off; vault notes are plain Markdown.
+Validation: independent reviews of each task to 0, mutation checks, `aitk check`, `aitk audit`, CI on three systems at the final head.
+
+## Notes
+
+## Security checklist (OWASP ASVS 4.0.3)
+<!-- Check each item when verified, or write "N/A: <reason>" after the text and check it. -->
+- [x] V1 Architecture: trust boundaries and the components handling sensitive data are identified for this change Verified: see T-dpf1, T-5jzb and T-hnvd; boundaries are listed under Risk.
+- [x] V2 Authentication: credentials are verified server-side; no default, hard-coded, or weak secrets N/A: no authentication; no secrets in the code (aitk audit).
+- [x] V3 Session management: session tokens are random, protected, invalidated on logout and expiry N/A: no sessions.
+- [x] V4 Access control: every endpoint/action checks authorization server-side, deny by default (no IDOR) Verified: promote and import refuse agents (tests); cooperative, as ADR-0012 states.
+- [x] V5 Validation, sanitization and encoding: all input validated; output encoded; no injection (SQL, OS, template) Verified: vault text is one line in the brief and the knowledge file; MCP server names are validated (tests).
+- [x] V6 Stored cryptography: sensitive data at rest uses approved algorithms; keys are not in the code N/A: SHA-256 only names files and detects edits.
+- [x] V7 Error handling and logging: errors reveal no internals; security events are logged without secrets Verified: refusals name the rule, not the value; incident output is filtered (tests).
+- [x] V8 Data protection: personal/sensitive data is minimized, not cached or logged, and removable Verified: secret-like text is withheld in sync, recall, incidents, promote and import; visibility keeps work and personal apart.
+- [x] V9 Communication: TLS for all external traffic; certificates validated N/A: no network traffic added.
+- [x] V10 Malicious code: no backdoors, time bombs, or unexplained network calls; dependencies are trusted Verified: go.mod and go.sum are unchanged since v2.14.0; CI vulncheck passes.
+- [x] V11 Business logic: flows cannot be abused (limits, ordering, replay, race conditions) Verified: syncs are idempotent; imports hold the project lock.
+- [x] V12 Files and resources: uploads are type/size limited and stored safely; no path traversal or SSRF Verified: links and paths leaving the vault are refused; file sizes are capped (tests).
+- [x] V13 API and web service: API inputs/outputs are schema-validated; CORS and rate limits are deliberate Verified: envelopes, config and knowledge entries are schema-validated.
+- [x] V14 Configuration: secure defaults, security headers, no debug in production, dependencies up to date Verified: off until the project and the person both opt in.

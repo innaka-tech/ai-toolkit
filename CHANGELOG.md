@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-25
+
+aitk fills your 2nd brain: what a project verified is copied to your Markdown vault, and related notes come back when they help. Off until you turn it on.
+
 ### Added
 
 - 2nd brain: aitk copies what a project verified to a person's Markdown vault (Memora, Obsidian, Logseq, Foam, or a plain folder) and recalls related notes into the brief (ADR-0011, docs/how-to/brain.md). The project owner opts in with `[brain] enabled = true`; each person connects their vault once with `aitk brain connect <folder>` (stored outside the repository). `aitk close` then syncs on its own (`aitk brain sync` any time): lessons, decided ADRs, conventions and standards, finished sessions per month, open blockers and a project index, as Markdown with frontmatter below `<vault>/aitk/Projects/<project>/`. A sync writes only what changed, never overwrites a note a person edited, archives notes whose source is gone (from the default branch only), withholds notes with secret-like text, refuses a vault inside the repository and never writes through a link out of the vault; each note records its repository (`aitk_repo`: `[brain] id`, else the first commit of the main line), so two unrelated repositories with the same name never share or overwrite notes (copies of one starter set `[brain] id`); a failed sync is a note on the close, never a failed close. With an active task, `aitk brief` shows up to `[brain] recall` (default 5) related notes from the person's other projects with the same `visibility` and from vault folders they opted in, labelled as notes, not instructions, and never a note with secret-like text; `aitk brain recall` searches by hand, and `aitk brain status` shows what a sync would do.
@@ -16,6 +20,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - A failing command now shows its warnings too, in `--json` (`warnings`) and on stderr; they were dropped before.
+
+### Security
+
+- Secrets in text given to `aitk close`, `aitk knowledge add` and other recorded text are found after any line break, not only `\n`.
 
 ## [2.14.0] - 2026-12-21
 
