@@ -1,17 +1,45 @@
 ---
 id: T-dpf1
 title: '2nd brain phase 3: a person promotes notes to every project and imports hand-written notes'
-status: in_review
-profile: standard
+status: done
+profile: strict
 tags:
   - feature
 created: "2026-12-25T01:05:23Z"
-updated: "2026-12-25T01:44:28Z"
+updated: "2026-12-25T01:46:08Z"
+closed: "2026-12-25T01:46:08Z"
 created_by: claude-code
 workers:
   - claude-code
 branch: claude/epic-franklin-wwvbv3
 base: 92797639f70e785db6e5a2ecc05e0fc764158737
+paths:
+  - CHANGELOG.md
+  - README.en.md
+  - README.md
+  - docs/how-to/brain.md
+  - docs/reference/cli.md
+  - docs/spec/cli.md
+  - docs/spec/workflow.md
+  - internal/brain/brain.go
+  - internal/brain/moments.go
+  - internal/brain/person.go
+  - internal/brain/recall.go
+  - internal/brain/sources.go
+  - internal/brain/sources_test.go
+  - internal/brain/sync.go
+  - internal/brain/sync_test.go
+  - internal/brief/brief.go
+  - internal/cli/brain.go
+  - internal/cli/brain_moments_test.go
+  - internal/cli/brain_person_test.go
+  - internal/cli/brain_test.go
+  - internal/cli/cli.go
+  - internal/ops/ops.go
+  - internal/project/project.go
+  - internal/secrets/secrets.go
+  - schemas/config.schema.json
+  - schemas/knowledge-entry.schema.json
 review:
   passes:
     - "n": 1
@@ -42,27 +70,27 @@ evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 101262
+    duration_ms: 78712
     summary: |-
-      …olkit/v2/internal/fsx	(cached)
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	99.935s
+      …internal/fsx	(cached)
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/gitx	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.999s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.797s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.607s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/release	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/schema	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	0.004s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/session	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/slash	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/slop	[no test files]
@@ -73,18 +101,24 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-25T01:40:12Z"
-    tree: 3ecc5031c8c0afb9ae40e5b90e1cef5fabf8b3907bc0fc930e726131cf173981
+    at: "2026-12-25T01:45:58Z"
+    tree: 7ee503540894b5ffc3a9aba41fc59232b22313d22d5660cefe3157165d9afe8d
+  commits:
+    - "0179918"
+    - 27efad1
+    - 32d404a
+    - e83c142
+    - ff0c2d3
+  acceptance:
+    total: 4
+    done: 4
   audit:
-    at: "2026-12-25T01:44:27Z"
-    passed: false
-    tree: 3ecc5031c8c0afb9ae40e5b90e1cef5fabf8b3907bc0fc930e726131cf173981
+    at: "2026-12-25T01:45:58Z"
+    passed: true
+    tree: 7ee503540894b5ffc3a9aba41fc59232b22313d22d5660cefe3157165d9afe8d
     results:
       - name: aitk secret scan (tracked files)
-        exit_code: 1
-        summary: |-
-          internal/brain/sources_test.go:90 url-credentials ********
-          internal/cli/brain_moments_test.go:76 private-key ----********--
+        exit_code: 0
 ---
 
 ## Objective
@@ -121,3 +155,13 @@ Validation: tests for every refusal and state, mutation checks of the guards, fo
 - [x] V12 Files and resources: uploads are type/size limited and stored safely; no path traversal or SSRF Verified: links are resolved and must stay in the vault, notes are limited to 256 KB and 600 characters, links below aitk/ are refused (tests).
 - [x] V13 API and web service: API inputs/outputs are schema-validated; CORS and rate limits are deliberate Verified: the result envelope and knowledge entry are schema-validated; no web service, and no MCP tool for these commands.
 - [x] V14 Configuration: secure defaults, security headers, no debug in production, dependencies up to date Verified: off by default ([brain] enabled and a connected vault); import previews by default.
+
+## Evidence
+<!-- Generated by aitk close. -->
+- Check: `go vet ./... && go test -short ./...` → exit 0 at 2026-12-25T01:45:58Z (78712 ms)
+- Acceptance criteria: 4/4 satisfied
+- Commits: 0179918, 27efad1, 32d404a, e83c142, ff0c2d3
+- Review pass 1 by claude-code (independent session of the same tool): 12 findings
+- Review pass 2 by claude-code (independent session of the same tool): 5 findings
+- Review pass 3 by claude-code (independent session of the same tool): 1 findings
+- Review pass 4 by claude-code (independent session of the same tool): 0 findings
