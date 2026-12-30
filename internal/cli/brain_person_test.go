@@ -21,7 +21,7 @@ func TestBrainPromoteReachesEveryProject(t *testing.T) {
 		n := x.(map[string]any)
 		if strings.HasPrefix(n["title"].(string), "Advisory") {
 			id = n["id"].(string)
-		} else if strings.HasPrefix(n["title"].(string), "Deploy") {
+		} else if n["state"] == "withheld" {
 			secret = n["id"].(string)
 		}
 	}
@@ -43,7 +43,7 @@ func TestBrainPromoteReachesEveryProject(t *testing.T) {
 	}
 	adr := "docs/adr/0009-DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"
 	write(t, dir, adr, "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0009: Use queues\n\nBecause.\n")
-	if r := aitk(t, dir, "brain", "promote", "decision/adr-0009"); errCode(r) != "E_SECRET" || !strings.Contains(r.stdout, "rename the source file") || strings.Contains(r.stdout, "Zk3qP9vLx7Rt2WmB") {
+	if r := aitk(t, dir, "brain", "promote", "decision/adr-0009"); errCode(r) != "E_SECRET" || !strings.Contains(r.stdout, "rename a file in docs/adr") || strings.Contains(r.stdout, "Zk3qP9vLx7Rt2WmB") {
 		t.Fatalf("a secret in the source's name: say to rename it, without repeating it: %s", r.stdout)
 	}
 	os.Remove(filepath.Join(dir, adr))
