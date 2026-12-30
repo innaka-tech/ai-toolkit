@@ -283,6 +283,11 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	if within(file, filepath.Join(v.Dir, "aitk")) {
 		return nil, bad("is below aitk/, the folder aitk writes to: those notes already come from a repository")
 	}
+	for i, l := range pathLines(rel(v.Dir, file)) { // the path is stored as the source, and other refusals repeat it
+		if fs := secrets.ScanLine("path", i+1, l); len(fs) > 0 {
+			return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the note (or its folder) without the secret, then import it", "the note's path has secret-like text (%s); it was not imported", fs[0].Rule)
+		}
+	}
 	if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() || !strings.EqualFold(filepath.Ext(file), ".md") {
 		return nil, bad("is not a Markdown note")
 	}
@@ -296,10 +301,7 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	}
 	im := &Import{Path: rel(v.Dir, file)}
 	im.Source = "vault:" + (&url.URL{Path: im.Path}).EscapedPath() // no spaces: the entry's fields are split on them
-	if fs := secrets.ScanLine(im.Path, 1, im.Path); len(fs) > 0 {  // the path is stored as the source; not repeated here
-		return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the note (or its folder) without the secret, then import it", "the note's path has secret-like text (%s); it was not imported", fs[0].Rule)
-	}
-	written, given := text, strings.TrimSpace(text) != "" // as the person wrote it, line by line
+	written, given := text, strings.TrimSpace(text) != ""          // as the person wrote it, line by line
 	if !given {
 		_, body, ok := doc.Split(raw)
 		if !ok {

@@ -614,9 +614,19 @@ func tags(proj, typ string, extra ...string) []string {
 	return out
 }
 
+// pathLines are the texts to scan for a path: the whole, and each part without .md. A rule for
+// KEY=value looks at the start of a line, and takes "value.md" for code (a.b).
+func pathLines(path string) []string {
+	out := []string{path}
+	for _, s := range strings.Split(path, "/") {
+		out = append(out, strings.TrimSuffix(s, ".md"))
+	}
+	return out
+}
+
 // secretIn returns the first secret rule a note's text trips, or "".
 func secretIn(n *note) string {
-	all := strings.Join([]string{n.Title, n.Body, n.Task, n.Source, n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
+	all := strings.Join([]string{n.Title, n.Body, n.Task, strings.Join(pathLines(n.Source), "\n"), n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
 	for i, l := range secrets.Lines(all) {
 		if f := secrets.ScanLine(n.Rel, i+1, l); len(f) > 0 {
 			return f[0].Rule
