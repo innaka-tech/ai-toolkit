@@ -12,7 +12,7 @@ The 2nd brain commands no longer show a secret they withhold.
 ### Fixed
 
 - `aitk brain promote`, `sync` and `status` no longer print a secret from the title or file name of a note they withhold. They say which file to change, or in which folder to rename one; the `promote` list shows such notes as `withheld`.
-- A `KEY=secret` in the title of an ADR, a blocked task or a goal, or in a handoff's summary, is now recognised, so the note is withheld. It was hidden behind aitk's own prefix (`ADR-0003: …`) and reached the vault.
+- A `KEY=secret` in the title of an ADR, a blocked task, a goal or a lesson, or in a handoff's summary, is now recognised, so the note is withheld, and recall skips such a note. It was hidden behind a prefix (`ADR-0003: …`) and reached the vault. If you wrote one: change the source, delete the old copies in `aitk/Projects/` and `aitk/Global/` of your vault (`sync` only archives or moves them), and rotate the secret.
 
 ## [2.16.1] - 2026-12-30
 

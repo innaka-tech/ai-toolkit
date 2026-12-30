@@ -3,9 +3,13 @@ package brain
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 )
 
 // A note written from another repository is never "clean" for this one, so a sync cannot
@@ -51,26 +55,117 @@ func TestRecallLimitCountsFolders(t *testing.T) {
 	}
 }
 
-// A note an older aitk wrote for a file whose name has a secret is archived without its name.
-func TestArchiveHidesASecretSourceName(t *testing.T) {
-	root := t.TempDir()
-	at := filepath.Join(root, "Rules", "standard-db-password-zk3qp9vlx7rt2wmb.md")
-	os.MkdirAll(filepath.Dir(at), 0o755)
-	os.WriteFile(at, []byte("---\nstatus: active\n---\n\nx\n"), 0o644)
-	res := &SyncResult{}
-	if err := archive(root, existingNote{path: at, typ: Rule, clean: true, source: "docs/ai/standards/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"}, false, res); err != nil {
+const kv = "DB_PASSWORD=Zk3qP9vLx7Rt2WmB"
+
+func holds(s string) bool { return strings.Contains(strings.ToLower(s), "zk3qp9vlx7rt2wmb") }
+
+// oldProject is a project whose vault holds notes that an older aitk wrote from secret names and
+// titles: unchanged since, so their hash is right.
+func oldProject(t *testing.T) (*project.Project, *Vault) {
+	t.Helper()
+	dir, vault := t.TempDir(), t.TempDir()
+	for _, a := range [][]string{{"init", "-q", "-b", "main", dir}, {"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"}} {
+		if out, err := exec.Command("git", a...).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	os.WriteFile(filepath.Join(dir, "aitk.toml"), []byte("[project]\nname = \"api\"\n[brain]\nenabled = true\nid = \"api\"\n"), 0o644)
+	t.Setenv("AITK_BRAIN_DIR", vault)
+	p, err := project.Open(dir)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(res.Archived, ""); !strings.HasPrefix(got, "Rules/(name withheld") {
-		t.Fatalf("archived: %q", got)
+	v, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
 	}
-	const secret = "docs/adr/0001-DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"
-	if a, b := shownPath("Rules/a.md", Rule, "docs/a.md"), shownPath("Decisions/adr-0001-x.md", Decision, secret); a != "Rules/a.md" || b != "Decisions/adr-0001-x.md" {
-		t.Fatalf("a name that does not come from the source's name stays: %q %q", a, b)
+	put := func(typ, id, title, source, rel string) {
+		n := &note{front: front{Schema: Schema, ID: v.Project + "/" + id, Repo: v.Repo, Type: typ, Project: v.Project, Visibility: v.Visibility, Status: "active", Source: source, Tags: []string{"aitk"}}, Title: title, Body: "Because.", Rel: rel}
+		text, copied := promotedText(n)
+		for at, s := range map[string]string{filepath.Join(v.ProjectDir(), filepath.FromSlash(rel)): render(n), filepath.Join(v.globalDir(), filepath.FromSlash(copied)): text} {
+			os.MkdirAll(filepath.Dir(at), 0o755)
+			os.WriteFile(at, []byte(s), 0o644)
+		}
 	}
-	gone := existingNote{path: at, typ: Rule, source: secret}
-	if got := gone.failed(root, &fs.PathError{Op: "open", Path: at, Err: fs.ErrPermission}).Error(); strings.Contains(got, "zk3q") || !strings.Contains(got, "permission denied") && !strings.Contains(got, fs.ErrPermission.Error()) {
-		t.Fatalf("a file error must not name the file: %q", got)
+	put(Decision, "decision/adr-0003", "ADR-0003: "+kv, "docs/adr/0003-x.md", "Decisions/adr-0003-db-password-zk3qp9vlx7rt2wmb.md")
+	put(Lesson, "lesson/0123456789", "Config note: "+kv, "docs/ai/knowledge/ops.md", "Lessons/config-note-db-password-zk3qp9vlx7rt2wmb-012345.md")
+	put(Rule, "rule/standard-db-password-zk3qp9vlx7rt2wmb", "Standard: "+kv, "docs/ai/standards/"+kv+".md", "Rules/standard-db-password-zk3qp9vlx7rt2wmb.md")
+	return p, v
+}
+
+func TestOldNotesWithASecretInTheirNameAreNotPrinted(t *testing.T) {
+	p, v := oldProject(t)
+	list, err := Promotions(p, v)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("three orphans: %v %v", list, err)
+	}
+	for _, x := range list {
+		if holds(x.ID + x.Title + x.Path) {
+			t.Errorf("the list prints it: %+v", x)
+		}
+		if x.Type == Decision && !strings.HasPrefix(x.Path, "aitk/Global/Decisions/adr-0003-") {
+			t.Errorf("a harmless name stays: %+v", x)
+		}
+	}
+	// The title is corrected: the note moves.
+	os.MkdirAll(p.Path("docs/adr"), 0o755)
+	os.WriteFile(p.Path("docs/adr/0003-x.md"), []byte("---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Use a vault\n\nBecause.\n"), 0o644)
+	r, err := Sync(p, v, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Moved) != 1 || len(r.Archived) != 2 || holds(strings.Join(append(r.Moved, r.Archived...), " ")) {
+		t.Fatalf("moved %q archived %q", r.Moved, r.Archived)
+	}
+	if !strings.Contains(r.Moved[0], "Decisions/adr-0003(name withheld") || !strings.Contains(strings.Join(r.Archived, " "), "-012345.md") {
+		t.Fatalf("the harmless part of a name stays: %q %q", r.Moved, r.Archived)
+	}
+}
+
+func TestOldNotesEditedByHandAreNotPrinted(t *testing.T) {
+	p, v := oldProject(t)
+	filepath.WalkDir(v.ProjectDir(), func(at string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			b, _ := os.ReadFile(at)
+			os.WriteFile(at, append(b, "mine\n"...), 0o644)
+		}
+		return nil
+	})
+	r, err := Sync(p, v, false)
+	if err != nil || len(r.Conflicts) != 3 || holds(strings.Join(r.Conflicts, " ")) {
+		t.Fatalf("%v %q", err, r.Conflicts)
+	}
+}
+
+// Another project never recalls such a note: its heading hides the secret behind "ADR-0003: ".
+func TestOldNotesAreNotRecalled(t *testing.T) {
+	_, v := oldProject(t)
+	other := *v
+	other.Project, other.Repo = "web", "web"
+	if hits := Recall(&other, "config note standard because password", 10); len(hits) != 0 {
+		t.Fatalf("recalled: %+v", hits)
+	}
+	ok := &note{front: front{Schema: Schema, ID: "api/decision/adr-0004", Repo: v.Repo, Type: Decision, Project: v.Project, Visibility: v.Visibility, Status: "active"}, Title: "ADR-0004: Password rotation", Body: "Because."}
+	os.WriteFile(filepath.Join(v.ProjectDir(), "Decisions", "adr-0004-password-rotation.md"), []byte(render(ok)), 0o644)
+	if hits := Recall(&other, "password rotation because", 10); len(hits) != 1 {
+		t.Fatalf("an ordinary note is recalled: %+v", hits)
+	}
+}
+
+// A file error names the file: here the temporary file's name is too long.
+func TestArchiveErrorHidesTheName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("name limits differ")
+	}
+	root := t.TempDir()
+	at := filepath.Join(root, "Rules", "standard-db-password-zk3qp9vlx7rt2wmb-"+strings.Repeat("x", 205)+".md")
+	os.MkdirAll(filepath.Dir(at), 0o755)
+	if err := os.WriteFile(at, []byte("---\nstatus: active\n---\n\nx\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := archive(root, existingNote{path: at, typ: Rule, hidden: true, clean: true}, false, &SyncResult{})
+	if err == nil || holds(err.Error()) || !strings.Contains(err.Error(), "Rules/(name withheld") {
+		t.Fatalf("%v", err)
 	}
 }
 

@@ -117,6 +117,15 @@ func TestBrainWithholdsASecretBehindAPrefix(t *testing.T) {
 	hand := func(name, at, task, outcome string) {
 		write(t, dir, "docs/ai/handoff/"+name+"-"+task+".md", "---\nschema: aitk.handoff/v1\ntask: "+task+"\ntool: x\nat: \""+at+"\"\noutcome: "+outcome+"\n---\n\n## Work\n\nWaiting for\n"+kv+"\n")
 	}
+	const aws = "AKIAZ3QP9VLX7RT2WMBQ" // ids and versions come from text
+	write(t, dir, "docs/ai/incidents/"+kv+".md", "---\nat: \"2026-12-01T01:01:01Z\"\ntarget: prod\nstatus: open\n---\n\n# Failed\n\nIt failed.\n")
+	write(t, dir, "CHANGELOG.md", "# Changelog\n\n## [1.0.0-"+aws+"] - 2026-11-01\n\n- First\n")
+	write(t, dir, "docs/ai/tasks/odd.md", strings.NewReplacer("T-bbbb", aws).Replace(readTask(t, dir, "T-bbbb")))
+	// Text a note leaves out does not withhold it.
+	mustOK(t, aitk(t, dir, "goal", "add", "Calm nights", "--id", "G-2"))
+	mustOK(t, aitk(t, dir, "task", "new", "PLACEHOLDER", "--id", "T-dddd", "--goal", "G-2", "--ac", "x"))
+	mustOK(t, aitk(t, dir, "task", "update", "T-dddd", "--status", "cancelled"))
+	write(t, dir, "docs/ai/handoff/20261001T010101Z-T-eeee.md", "---\ntask: T-eeee\nat: \"2026-10-01T01:01:01Z\"\noutcome: done\n---\n\n## Work\n\n"+strings.Repeat("Long summary line.\n", 20)+kv+"\n")
 	hand("20261201T010101Z", "2026-12-01T01:01:01Z", "T-bbbb", "blocked")
 	hand("20261101T010101Z", "2026-11-01T01:01:01Z", "T-cccc", "done")
 	filepath.Walk(filepath.Join(dir, "docs/ai"), func(at string, i os.FileInfo, err error) error { // by hand: aitk refuses to record it
@@ -132,9 +141,26 @@ func TestBrainWithholdsASecretBehindAPrefix(t *testing.T) {
 			t.Errorf("%s holds the secret", at)
 		}
 	}
-	for _, id := range []string{"decision/adr-0003", "blocker/t-aaaa", "goal/g-1", "blocker/t-bbbb", "sessions/2026-11"} {
-		if !strings.Contains(r.stdout, id+" (") {
+	if out := strings.ToLower(r.stdout + r.stderr); strings.Contains(out, "zk3qp9vlx7rt2wmb") || strings.Contains(out, strings.ToLower(aws)) {
+		t.Errorf("sync prints a secret: %s", out)
+	}
+	if strings.Contains(r.stdout, "goal/g-2") || strings.Contains(r.stdout, "Goals/g-2.md") || // written at goal add, unchanged since
+		!strings.Contains(read(t, v, "aitk/Projects/"+filepath.Base(dir)+"/Goals/g-2.md"), "status: active") || !strings.Contains(r.stdout, "Sessions/2026-10.md") {
+		t.Errorf("a cancelled task's title and text past the summary withhold nothing: %s", r.stdout)
+	}
+	for _, id := range []string{"decision/adr-0003", "blocker/t-aaaa", "goal/g-1", "blocker/t-bbbb", "sessions/2026-11", "incident/withheld-", "release/withheld-", "blocker/withheld-"} {
+		if !strings.Contains(r.stdout, id) {
 			t.Errorf("%s must be withheld: %s", id, r.stdout)
 		}
 	}
+}
+
+func readTask(t *testing.T, dir, id string) string {
+	t.Helper()
+	m, _ := filepath.Glob(filepath.Join(dir, "docs/ai/tasks", id+"*.md"))
+	if len(m) != 1 {
+		t.Fatalf("%s: %v", id, m)
+	}
+	b, _ := os.ReadFile(m[0])
+	return string(b)
 }

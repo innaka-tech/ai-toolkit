@@ -179,7 +179,7 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 			}
 		}
 		if moveFrom != "" {
-			res.Moved = append(res.Moved, rel(root, moveFrom)+" → "+n.Rel)
+			res.Moved = append(res.Moved, existing.byID[n.ID][0].shown(root)+" → "+n.Rel)
 		}
 		res.Written = append(res.Written, n.Rel)
 	}
@@ -495,7 +495,7 @@ func collect(p *project.Project, v *Vault) ([]*note, error) {
 		n.State, n.Source, n.Tags = clip(g.Status, 40), project.StateFile, tags(v.Project, Goal, g.Status)
 		n.Rel, n.name = "Goals/"+slugOr(id, "goal")+".md", g.ID
 		for _, t := range tasks {
-			if strings.EqualFold(t.Goal, g.ID) {
+			if strings.EqualFold(t.Goal, g.ID) && t.Status != task.Cancelled {
 				n.Raw += t.Title + "\n"
 			}
 		}
@@ -582,7 +582,16 @@ func splitHandoff(body string) (head, summary, raw string) {
 	head = strings.TrimSpace(headingRe.ReplaceAllString(first, ""))
 	para, _, _ := strings.Cut(strings.TrimSpace(rest), "\n\n")
 	summary = textx.Truncate(strings.Join(strings.Fields(para), " "), 300)
-	return head, summary, head + "\n" + para // raw: line by line, for the secret scan
+	raw = head // and the lines the summary shows, unjoined for the secret scan
+	seen := 0
+	for _, l := range strings.Split(para, "\n") {
+		if seen >= 300 {
+			break
+		}
+		raw += "\n" + l
+		seen += len([]rune(strings.Join(strings.Fields(l), " "))) + 1
+	}
+	return head, summary, raw
 }
 
 // titleOf takes a lesson's first clause and shortens it on a word boundary.
@@ -682,18 +691,55 @@ func withheldAs(n *note) (id, why string) {
 	return id, "remove the secret from " + from
 }
 
-// shownPath is a vault path for a message, without the name when that comes from a source whose
-// name has a secret: an older aitk wrote such notes.
-func shownPath(at, typ, source string) string {
-	if !namedAfterSource(typ) || pathSecret(source) == "" {
-		return at
+// titleSecret reports whether a title has a secret, also behind aitk's prefix ("ADR-0001: KEY=value":
+// rules look at the start of a line).
+func titleSecret(title string) bool {
+	_, bare, _ := strings.Cut(title, ": ")
+	return pathSecret(title) != "" || linesSecret(title+"\n"+bare) != ""
+}
+
+func linesSecret(text string) string {
+	for i, l := range secrets.Lines(text) {
+		if f := secrets.ScanLine("text", i+1, l); len(f) > 0 {
+			return f[0].Rule
+		}
 	}
-	return path.Dir(at) + "/(name withheld: it has a secret)"
+	return ""
+}
+
+// nameHidden reports whether the file name of a note in the vault may hold a secret. Older versions
+// wrote such notes: a rule or incident is named after its source, a lesson or decision after its title.
+func nameHidden(f front, text string) bool {
+	switch f.Type {
+	case Rule, Incident:
+		return pathSecret(f.Source) != ""
+	case Lesson, Decision:
+		_, body, _ := doc.Split(text)
+		title, _ := titleAndBody(body, "")
+		return titleSecret(title) || linesSecret(body) != ""
+	}
+	return false
+}
+
+var adrNameRe = regexp.MustCompile(`^adr-\d{4,}`)
+
+// hiddenPath is a note's path for a message without the part of its name that can hold a secret.
+// An ADR's number stays, and the hash that ends the name of a lesson and of a promoted copy.
+func hiddenPath(at, typ string) string {
+	base, promoted := path.Base(at), strings.HasPrefix(at, "aitk/Global/")
+	if promoted && typ == Decision {
+		return at // named after its number only
+	}
+	s := path.Dir(at) + "/" + adrNameRe.FindString(base) + "(name withheld: it has a secret)"
+	if promoted || typ == Lesson {
+		s += base[max(0, len(base)-len("-1a2b3c.md")):]
+	}
+	return s
 }
 
 // secretIn returns the first secret rule a note's text trips, or "".
 func secretIn(n *note) string {
-	_, bare, _ := strings.Cut(n.Title, ": ") // "ADR-0001: KEY=value": rules look at the start of a line
+	_, bare, _ := strings.Cut(n.Title, ": ") // see titleSecret
 	all := strings.Join([]string{n.Title, bare, n.Body, n.Task, strings.Join(pathLines(n.Source), "\n"), n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
 	for i, l := range secrets.Lines(all) {
 		if f := secrets.ScanLine(n.Rel, i+1, l); len(f) > 0 {
@@ -817,19 +863,21 @@ type existingNote struct {
 	path   string
 	status string
 	typ    string
-	source string
+	hidden bool // its name may hold a secret
 	clean  bool
 }
 
-// shown is the note's path for a message. See shownPath.
+// shown is the note's path for a message. See hiddenPath.
 func (e existingNote) shown(root string) string {
-	return shownPath(rel(root, e.path), e.typ, e.source)
+	if e.hidden {
+		return hiddenPath(rel(root, e.path), e.typ)
+	}
+	return rel(root, e.path)
 }
 
 // failed is a file error about the note, without a name that shown hides.
 func (e existingNote) failed(root string, err error) error {
-	at := e.shown(root)
-	if at == rel(root, e.path) {
+	if !e.hidden {
 		return err
 	}
 	var pe *fs.PathError
@@ -838,7 +886,7 @@ func (e existingNote) failed(root string, err error) error {
 	} else {
 		err = errors.New("the file cannot be changed")
 	}
-	return fmt.Errorf("%s: %w", at, err)
+	return fmt.Errorf("%s: %w", e.shown(root), err)
 }
 
 type existingSet struct{ byID map[string][]existingNote }
@@ -883,7 +931,7 @@ func scan(v *Vault, root string) (existingSet, error) {
 		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) || !v.ours(f.Repo) {
 			return nil // a person's file, or a note of another repository: never ours to change
 		}
-		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, typ: f.Type, source: f.Source, clean: clean(v, string(b), f.ID)})
+		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, typ: f.Type, hidden: nameHidden(f, normalize(string(b))), clean: clean(v, string(b), f.ID)})
 		return nil
 	})
 	return set, err

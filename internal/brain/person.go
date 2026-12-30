@@ -119,14 +119,11 @@ func globalCopies(v *Vault) (map[string]globalCopy, error) {
 	return out, err
 }
 
-// copySuffix is the end of a promoted file's name (-1a2b3c.md): a hash that tells hidden names apart.
-func copySuffix(at string) string { return at[max(0, len(at)-len("-1a2b3c.md")):] }
-
-// shown is the copy's path for a message. See shownPath.
+// shown is the copy's path for a message. See hiddenPath.
 func (c globalCopy) shown(v *Vault) string {
 	at := rel(v.Dir, c.path)
-	if s := shownPath(at, c.front.Type, c.front.Source); s != at {
-		return s + copySuffix(at)
+	if nameHidden(c.front, c.text) {
+		return hiddenPath(at, c.front.Type)
 	}
 	return at
 }
@@ -189,8 +186,11 @@ func orphans(p *project.Project, v *Vault, notes []*note, copies map[string]glob
 				state = s
 			}
 			pr := Promotion{ID: id, Type: c.front.Type, Title: c.title, State: state, Path: c.shown(v)}
-			if pr.Path != rel(v.Dir, c.path) { // the id and title come from the hidden name too
-				pr.ID, pr.Title = c.front.Type+"/withheld"+strings.TrimSuffix(copySuffix(c.path), ".md"), "its source's name has a secret: delete the file"
+			if titleSecret(c.title) || nameHidden(c.front, c.text) {
+				pr.Title = "it has a secret: delete the file"
+				if namedAfterSource(pr.Type) { // the id comes from the hidden name
+					pr.ID = pr.Type + "/withheld" + strings.TrimSuffix(pr.Path[max(0, len(pr.Path)-len("-1a2b3c.md")):], ".md")
+				}
 			}
 			out = append(out, pr)
 		}
