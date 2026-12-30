@@ -12,7 +12,7 @@ Caveman replies are really short now, and stay short for the whole session.
 ### Added
 
 - `aitk talk`, and a Claude Code hook that repeats the active talk mode with every prompt, so caveman no longer fades in a long session. It follows `/aitk-caveman full|lite|off` typed in the session, prints nothing when no short style is set, and never blocks a prompt. The plugin brings it; other projects get it with `aitk doctor --fix`.
-- `talk` and `AITK_TALK` accept `full` (caveman) and `off` (normal), the names `/aitk-caveman` uses.
+- `talk` and `AITK_TALK` accept `full` (caveman) and `off` (normal), the names `/aitk-caveman` uses. In `aitk.toml`, aitk 2.15.0 and older refuse them: update the whole team first.
 
 ### Changed
 
@@ -21,6 +21,7 @@ Caveman replies are really short now, and stay short for the whole session.
 ### Fixed
 
 - An `AITK_TALK` or `AITK_CHARACTER` value that is no mode is reported in the brief; it was ignored silently.
+- `AITK_TALK=normal` (or `off`) now overrides a team's `talk = "caveman"` or `"lite"`: the brief, the MCP instructions and the hook tell the agent to ignore the rule in AGENTS.md. Before, only AGENTS.md spoke, so replies stayed short.
 
 ## [2.15.0] - 2026-12-25
 

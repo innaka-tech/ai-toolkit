@@ -6,7 +6,7 @@ profile: standard
 tags:
   - bug
 created: "2026-12-30T05:45:39Z"
-updated: "2026-12-30T06:07:05Z"
+updated: "2026-12-30T06:07:59Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -64,11 +64,17 @@ review:
       findings: 0
       tree: 68dfc3018570861f82b2a775cf8108a925cdd42b0d80c24f7bfa1095e7d4049f
       independent: true
+    - "n": 5
+      by: claude-code
+      at: "2026-12-30T06:07:57Z"
+      findings: 1
+      tree: 335be15a6f03a0d40a7c3a1c9cca1837844bb85abd39d789dbd54b2de8144a10
+      independent: true
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 2040
+    duration_ms: 2004
     summary: |-
       …kit/v2/internal/fsx	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
@@ -99,8 +105,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-30T06:07:05Z"
-    tree: 335be15a6f03a0d40a7c3a1c9cca1837844bb85abd39d789dbd54b2de8144a10
+    at: "2026-12-30T06:07:59Z"
+    tree: 6b2ad9b2861be94bca6d5df7e31ba72b798198762074f9b2a2572d3dac7d09f6
   commits:
     - 56521ae
     - a6c3c92
@@ -140,3 +146,5 @@ Users who turn caveman on see short replies for the whole session, however they 
 - Review pass 2 by claude-code (independent session of the same tool): 3 findings
 - Review pass 3 by claude-code (independent session of the same tool): 1 findings
 - Review pass 4 by claude-code (independent session of the same tool): 0 findings
+
+Measurement (2026-12-30): `claude -p` with the default model and no tools, the old and the new caveman rule as appended system prompt, 3 Indonesian questions (SQL Server index, PostgreSQL backup, a status report), 2 runs each. Total words: old rule 1638, new rule 488.
