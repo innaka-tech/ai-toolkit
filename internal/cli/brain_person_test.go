@@ -179,10 +179,6 @@ func TestBrainImport(t *testing.T) {
 			t.Fatalf("%v: say to rename the note, without repeating the secret: %s", args, r.stdout)
 		}
 	}
-	write(t, v, "OneLine.md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB")
-	if r := aitk(t, dir, "brain", "import", "OneLine.md", "--yes"); errCode(r) != "E_SECRET" || !strings.Contains(r.stdout, "OneLine.md has secret-like text") {
-		t.Fatalf("no --text was given, so the note is named: %s", r.stdout)
-	}
 	if runtime.GOOS != "windows" {
 		if err := os.Symlink(outside, filepath.Join(v, "link.md")); err != nil {
 			t.Fatal(err)

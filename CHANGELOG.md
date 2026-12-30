@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
-- `aitk brain import` says what to change when it finds secret-like text: rename the note when its path has it (without repeating the path), and the note, not `--text`, when a one-line note has it.
+- `aitk brain import` says to rename the note when its path has secret-like text, and no longer repeats the path in that error. Before, it blamed the text.
 
 ## [2.16.0] - 2026-12-30
 
