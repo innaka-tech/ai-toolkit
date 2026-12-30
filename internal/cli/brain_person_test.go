@@ -177,7 +177,7 @@ func TestBrainImport(t *testing.T) {
 	expect(t, aitk(t, dir, "brain", "import", "Copy.md", "--text", "Set\nDB_PASSWORD=Zk3qP9vLx7Rt2WmB", "--yes"), 2, "E_BRAIN_NOTE")
 	expect(t, aitk(t, dir, "brain", "import", "Long.md", "--text", "Set\nDB_PASSWORD=Zk3qP9vLx7Rt2WmB", "--yes"), 3, "E_SECRET")
 	expect(t, aitk(t, dir, "knowledge", "add", "Staging\rDB_PASSWORD=Zk3qP9vLx7Rt2WmB"), 3, "E_SECRET")
-	for _, name := range []string{token + ".md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "sub/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB/note.md", "up/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.MD"} {
+	for _, name := range []string{token + ".md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "sub/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB/note.md", "up/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.MD", "1.password=Zk3qP9vLx7Rt2WmB.md"} {
 		write(t, v, name, "# Fine\n\ntext\n")
 		for _, args := range [][]string{{}, {"--text", "Rotate the staging token"}} { // the name is kept as the source
 			r := aitk(t, dir, append([]string{"brain", "import", name, "--yes"}, args...)...)

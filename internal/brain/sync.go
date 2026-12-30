@@ -614,15 +614,15 @@ func tags(proj, typ string, extra ...string) []string {
 	return out
 }
 
-// pathLines are the lines to scan for a path: the whole, and each part without its number (0001-)
-// and .md. A rule for KEY=value looks at the start of a line, and takes "value.md" for code (a.b).
+// pathLines are the lines to scan for a path: the whole, and each part without .md,
+// with and without its number (0001-). A rule for KEY=value looks at the start of a line, and takes "value.md" for code (a.b).
 func pathLines(path string) []string {
 	out := []string{path}
 	for _, s := range strings.Split(path, "/") {
 		if n := len(s) - len(".md"); n > 0 && strings.EqualFold(s[n:], ".md") {
 			s = s[:n]
 		}
-		out = append(out, strings.TrimLeft(s, "0123456789-_. "))
+		out = append(out, s, strings.TrimLeft(s, "0123456789-_. "))
 	}
 	return secrets.Lines(strings.Join(out, "\n")) // a name can hold a line break
 }
