@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-30
+
+Caveman replies are really short now, and stay short for the whole session.
+
 ### Added
 
 - `aitk talk`, and a Claude Code hook that repeats the active talk mode with every prompt, so caveman no longer fades in a long session. It follows `/aitk-caveman full|lite|off` typed in the session, prints nothing when no short style is set, and never blocks a prompt. The plugin brings it; other projects get it with `aitk doctor --fix`.
