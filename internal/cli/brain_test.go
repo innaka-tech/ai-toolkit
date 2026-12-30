@@ -759,7 +759,7 @@ func TestBriefNeverRecallsASecretInAFolderName(t *testing.T) {
 	if r := aitk(t, dir, "brain", "recall", "ledger posting immutable"); strings.Contains(r.stdout, key) {
 		t.Fatalf("a secret in a folder name must never be recalled: %s", r.stdout)
 	}
-	for _, name := range []string{"DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "sub/DB_PASSWORD=Zk3qP9vLx7Rt2WmB/x.md"} {
+	for _, name := range []string{"DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "sub/DB_PASSWORD=Zk3qP9vLx7Rt2WmB/x.md", "x\n- DB_PASSWORD: Zk3qP9vLx7Rt2WmB z.md"} {
 		write(t, v, "Runbooks/"+name, "# Ledger posting immutable\n\nLedger posting rows are immutable.\n")
 	}
 	if r := aitk(t, dir, "brain", "recall", "ledger posting immutable"); strings.Contains(r.stdout, "Zk3qP9vLx7Rt2WmB") {

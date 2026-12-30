@@ -41,6 +41,12 @@ func TestBrainPromoteReachesEveryProject(t *testing.T) {
 	if r := aitk(t, dir, "brain", "promote", secret); errCode(r) != "E_SECRET" || strings.Contains(r.stdout, key) {
 		t.Fatalf("a note with a secret is never promoted: %s", r.stdout)
 	}
+	adr := "docs/adr/0009-DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"
+	write(t, dir, adr, "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0009: Use queues\n\nBecause.\n")
+	if r := aitk(t, dir, "brain", "promote", "decision/adr-0009"); errCode(r) != "E_SECRET" || !strings.Contains(r.stdout, "rename the source file") || strings.Contains(r.stdout, "Zk3qP9vLx7Rt2WmB") {
+		t.Fatalf("a secret in the source's name: say to rename it, without repeating it: %s", r.stdout)
+	}
+	os.Remove(filepath.Join(dir, adr))
 	r = aitk(t, dir, "brain", "promote", id)
 	mustOK(t, r)
 	file := data(r)["path"].(string)
@@ -171,7 +177,7 @@ func TestBrainImport(t *testing.T) {
 	expect(t, aitk(t, dir, "brain", "import", "Copy.md", "--text", "Set\nDB_PASSWORD=Zk3qP9vLx7Rt2WmB", "--yes"), 2, "E_BRAIN_NOTE")
 	expect(t, aitk(t, dir, "brain", "import", "Long.md", "--text", "Set\nDB_PASSWORD=Zk3qP9vLx7Rt2WmB", "--yes"), 3, "E_SECRET")
 	expect(t, aitk(t, dir, "knowledge", "add", "Staging\rDB_PASSWORD=Zk3qP9vLx7Rt2WmB"), 3, "E_SECRET")
-	for _, name := range []string{token + ".md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "sub/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB/note.md"} {
+	for _, name := range []string{token + ".md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "sub/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB/note.md", "up/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.MD"} {
 		write(t, v, name, "# Fine\n\ntext\n")
 		for _, args := range [][]string{{}, {"--text", "Rotate the staging token"}} { // the name is kept as the source
 			r := aitk(t, dir, append([]string{"brain", "import", name, "--yes"}, args...)...)

@@ -215,6 +215,9 @@ func Promote(p *project.Project, v *Vault, ref string, dry bool) (*Promotion, er
 	if n == nil {
 		return nil, apperr.New("E_BRAIN_NOTE", apperr.ExitUsage, "aitk brain promote (lists the notes and their ids)", "no lesson, rule or decision %q in this repository", clip(ref, 120))
 	}
+	if rule := pathSecret(n.Source); rule != "" {
+		return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the source file without the secret", "the source path of %s has secret-like text (%s); it was not promoted", n.ID, rule)
+	}
 	if rule := secretIn(n); rule != "" {
 		return nil, apperr.New("E_SECRET", apperr.ExitGate, "remove the secret from "+n.Source, "%s has secret-like text (%s); it was not promoted", n.ID, rule)
 	}
@@ -283,10 +286,8 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	if within(file, filepath.Join(v.Dir, "aitk")) {
 		return nil, bad("is below aitk/, the folder aitk writes to: those notes already come from a repository")
 	}
-	for i, l := range pathLines(rel(v.Dir, file)) { // the path is stored as the source, and other refusals repeat it
-		if fs := secrets.ScanLine("path", i+1, l); len(fs) > 0 {
-			return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the note (or its folder) without the secret, then import it", "the note's path has secret-like text (%s); it was not imported", fs[0].Rule)
-		}
+	if rule := pathSecret(rel(v.Dir, file)); rule != "" { // the path is stored as the source, and other refusals repeat it
+		return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the note (or its folder) without the secret, then import it", "the note's path has secret-like text (%s); it was not imported", rule)
 	}
 	if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() || !strings.EqualFold(filepath.Ext(file), ".md") {
 		return nil, bad("is not a Markdown note")

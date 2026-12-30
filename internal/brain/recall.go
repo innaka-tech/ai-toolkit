@@ -104,7 +104,10 @@ func find(v *Vault, q search, limit int) []Recalled {
 				return nil
 			}
 			text := normalize(string(b))
-			for i, l := range append(pathLines(rel(v.Dir, path)), secrets.Lines(text)...) {
+			if pathSecret(rel(v.Dir, path)) != "" {
+				return nil
+			}
+			for i, l := range secrets.Lines(text) {
 				if len(secrets.ScanLine(path, i+1, l)) > 0 {
 					return nil // never carry a secret from the vault into an agent's context
 				}

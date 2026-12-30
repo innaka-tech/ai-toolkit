@@ -12,7 +12,7 @@ The 2nd brain also recognises secrets in file and folder names.
 ### Fixed
 
 - `aitk brain import` says to rename the note when its path has secret-like text, and no longer repeats the path in that error. Before, it blamed the text.
-- A `KEY=secret` file or folder name in the vault, such as `DB_PASSWORD=….md`, is recognised by `import` and recall, and such a source file in the repository by `sync`; it passed as code before.
+- A `KEY=secret` file or folder name in the vault, such as `DB_PASSWORD=….md`, is recognised by `import` and recall, and such a source file in the repository by `sync` and `promote`; it passed as code before.
 
 ## [2.16.0] - 2026-12-30
 
