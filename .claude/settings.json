@@ -10,6 +10,16 @@
         ],
         "matcher": "startup|resume|compact"
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "aitk talk --hook; exit 0",
+            "type": "command"
+          }
+        ]
+      }
     ]
   }
 }

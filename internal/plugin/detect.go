@@ -77,23 +77,28 @@ func EnabledHere(root, home string) bool {
 // ProjectRunsBrief reports whether the project's own Claude Code settings already run
 // `aitk brief` at session start (written by aitk adapters sync), so the plugin's hook yields.
 // It counts a hook as sync does: a SessionStart command that starts with "aitk brief".
-func ProjectRunsBrief(root string) bool {
+func ProjectRunsBrief(root string) bool { return projectRuns(root, "SessionStart", "aitk brief") }
+
+// ProjectRunsTalk is ProjectRunsBrief for the per-prompt reminder, `aitk talk`.
+func ProjectRunsTalk(root string) bool { return projectRuns(root, "UserPromptSubmit", "aitk talk") }
+
+func projectRuns(root, event, command string) bool {
 	for _, f := range []string{"settings.json", "settings.local.json"} {
 		var s struct {
-			Hooks struct {
-				SessionStart []struct {
-					Hooks []struct {
-						Command string `json:"command"`
-					} `json:"hooks"`
-				} `json:"SessionStart"`
-			} `json:"hooks"`
+			Hooks map[string]json.RawMessage `json:"hooks"`
 		}
 		if !readJSON(filepath.Join(root, ".claude", f), &s) {
 			continue
 		}
-		for _, g := range s.Hooks.SessionStart {
+		var groups []struct {
+			Hooks []struct {
+				Command string `json:"command"`
+			} `json:"hooks"`
+		}
+		json.Unmarshal(s.Hooks[event], &groups)
+		for _, g := range groups {
 			for _, h := range g.Hooks {
-				if strings.HasPrefix(h.Command, "aitk brief") {
+				if strings.HasPrefix(h.Command, command) {
 					return true
 				}
 			}

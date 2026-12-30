@@ -3,6 +3,7 @@ package project
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -84,19 +85,50 @@ type AssistantCfg struct {
 
 // CharacterMode is lite, full (default), ultra, or off; AITK_CHARACTER overrides it per person.
 func (c Config) CharacterMode() string {
-	return pick(os.Getenv("AITK_CHARACTER"), c.Assistant.Character, "full", "lite", "full", "ultra", "off")
+	return pick(os.Getenv("AITK_CHARACTER"), c.Assistant.Character, "full", characterModes...)
 }
 
 // TalkMode is normal (default), lite, or caveman; AITK_TALK overrides it per person.
 func (c Config) TalkMode() string {
-	return pick(os.Getenv("AITK_TALK"), c.Assistant.Talk, "normal", "normal", "lite", "caveman")
+	return talk(pick(os.Getenv("AITK_TALK"), c.Assistant.Talk, "normal", talkModes...))
+}
+
+var (
+	characterModes = []string{"lite", "full", "ultra", "off"}
+	// full and off are what /aitk-caveman calls caveman and normal.
+	talkModes = []string{"normal", "lite", "caveman", "full", "off"}
+)
+
+func talk(mode string) string {
+	switch mode {
+	case "full":
+		return "caveman"
+	case "off":
+		return "normal"
+	}
+	return mode
+}
+
+// StyleWarnings names AITK_CHARACTER and AITK_TALK values that are no mode, since pick ignores them.
+func (c Config) StyleWarnings() []string {
+	var out []string
+	for _, e := range []struct {
+		name    string
+		allowed []string
+	}{{"AITK_CHARACTER", characterModes}, {"AITK_TALK", talkModes}} {
+		v := os.Getenv(e.name)
+		if strings.TrimSpace(v) != "" && pick(v, "", "", e.allowed...) == "" {
+			out = append(out, fmt.Sprintf("%s=%.40q is not a mode and is ignored (use %s)", e.name, v, strings.Join(e.allowed, ", ")))
+		}
+	}
+	return out
 }
 
 // StyleRules are the character and talk rules aitk.toml sets, without the per-person AITK_*
 // overrides: what files committed for everyone carry.
 func (c Config) StyleRules() []string {
-	return style.Rules(pick("", c.Assistant.Character, "full", "lite", "full", "ultra", "off"),
-		pick("", c.Assistant.Talk, "normal", "normal", "lite", "caveman"))
+	return style.Rules(pick("", c.Assistant.Character, "full", characterModes...),
+		talk(pick("", c.Assistant.Talk, "normal", talkModes...)))
 }
 
 // AutoPersona reports whether the brief picks personas for the active task (default true).

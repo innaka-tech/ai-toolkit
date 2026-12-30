@@ -1,0 +1,66 @@
+---
+id: T-xxdx
+title: 'Caveman replies are really short: hard limits, example, per-prompt reminder, full accepted'
+status: in_progress
+profile: standard
+tags:
+  - bug
+created: "2026-12-30T05:45:39Z"
+updated: "2026-12-30T05:49:03Z"
+created_by: claude-code
+workers:
+  - claude-code
+branch: claude/epic-franklin-wwvbv3
+base: b3e4ee9b549e4a7df3af5e1a71a215f0a05dfb60
+evidence:
+  check:
+    cmd: go vet ./... && go test -short ./...
+    exit_code: 0
+    duration_ms: 81376
+    summary: |-
+      …b.com/innaka-tech/ai-toolkit/v2/internal/fsx	0.504s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	78.195s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/gitx	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/handoff	0.151s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	0.002s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.571s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.088s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	0.060s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.275s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	6.828s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	0.060s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/release	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/schema	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/secrets	0.004s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/session	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/slash	0.005s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/slop	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/standards	[no test files]
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/style	0.001s
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/task	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/internal/textx	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
+      ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
+    at: "2026-12-30T05:49:03Z"
+    tree: ebc3e800f194097231cc692ac160ea5da4752a1a998c4c57ac32e315dbcce1a5
+---
+
+## Objective
+Users who turn caveman on see short replies for the whole session, however they turned it on.
+
+## Acceptance criteria
+- [ ] caveman and lite rules carry a hard length limit, an example, and what never counts
+- [ ] talk full means caveman and off means normal in aitk.toml and AITK_TALK; an invalid AITK_* value is reported, not silently ignored
+- [ ] in Claude Code every prompt repeats the active talk mode, including one set with /aitk-caveman in the session; no mode, no output; an older or missing binary never blocks a prompt
+- [ ] docs, spec, reference, changelog, plugin files are current
+
+## Risk
+(Required for strict profile. Impact:, Security (STRIDE):, Rollback:, Validation:)
+
+## Notes

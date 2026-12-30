@@ -79,6 +79,10 @@ var mcpCommand = []string{"aitk", "mcp"}
 
 const briefHook = "aitk brief"
 
+// talkHook ends with exit 0 (valid in sh and PowerShell): Claude Code blocks the prompt on exit
+// 2, which a teammate's older aitk gives for a command it does not know.
+const talkHook = "aitk talk --hook; exit 0"
+
 func all() []adapter {
 	return []adapter{
 		{name: "claude-code", bins: []string{"claude"}, dirs: []string{".claude"}, project: claudeProject},
@@ -604,29 +608,37 @@ func setServer(container string, entry any) func(o *jsonedit.Object) error {
 
 // ensureSessionHook adds a SessionStart command hook running `aitk brief`, once.
 func ensureSessionHook(matcher string) func(o *jsonedit.Object) error {
+	return ensureHook("SessionStart", matcher, briefHook, briefHook)
+}
+
+// ensureHook adds a command hook for event unless one that starts with prefix is there.
+func ensureHook(event, matcher, command, prefix string) func(o *jsonedit.Object) error {
 	return func(o *jsonedit.Object) error {
 		hooks, err := o.Child("hooks")
 		if err != nil {
 			return err
 		}
 		var groups []map[string]any
-		if raw, ok := hooks.Get("SessionStart"); ok {
+		if raw, ok := hooks.Get(event); ok {
 			if err := json.Unmarshal(raw, &groups); err != nil {
-				return fmt.Errorf("hooks.SessionStart: %w", err)
+				return fmt.Errorf("hooks.%s: %w", event, err)
 			}
 		}
 		for _, g := range groups {
 			hs, _ := g["hooks"].([]any)
 			for _, h := range hs {
 				if m, _ := h.(map[string]any); m != nil {
-					if cmd, _ := m["command"].(string); strings.HasPrefix(cmd, briefHook) {
+					if cmd, _ := m["command"].(string); strings.HasPrefix(cmd, prefix) {
 						return nil // already installed
 					}
 				}
 			}
 		}
-		groups = append(groups, map[string]any{"matcher": matcher, "hooks": []any{map[string]any{"type": "command", "command": briefHook}}})
-		if err := hooks.Set("SessionStart", groups); err != nil {
+		g := map[string]any{"hooks": []any{map[string]any{"type": "command", "command": command}}}
+		if matcher != "" {
+			g["matcher"] = matcher
+		}
+		if err := hooks.Set(event, append(groups, g)); err != nil {
 			return err
 		}
 		return o.Set("hooks", hooks)
@@ -690,7 +702,12 @@ func claudeFiles(e Env) ([]Change, error) {
 	}
 	cs = append(cs, c)
 	p, _ = projectFile(e, ".claude/settings.json")
-	c, err = jsonChange(p, ".claude/settings.json", "SessionStart hook: aitk brief", false, ensureSessionHook("startup|resume|compact"))
+	c, err = jsonChange(p, ".claude/settings.json", "hooks: aitk brief at session start, aitk talk with every prompt", false, func(o *jsonedit.Object) error {
+		if err := ensureSessionHook("startup|resume|compact")(o); err != nil {
+			return err
+		}
+		return ensureHook("UserPromptSubmit", "", talkHook, "aitk talk")(o)
+	})
 	if err != nil {
 		return nil, err
 	}

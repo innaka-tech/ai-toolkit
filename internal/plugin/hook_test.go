@@ -9,9 +9,11 @@ import (
 	"testing"
 )
 
-func runHook(t *testing.T, project, path string) string {
+func runHook(t *testing.T, project, path string) string { return runShell(t, Hook, project, path) }
+
+func runShell(t *testing.T, hook, project, path string) string {
 	t.Helper()
-	cmd := exec.Command("/bin/sh", "-c", Hook)
+	cmd := exec.Command("/bin/sh", "-c", hook)
 	cmd.Env = []string{"PATH=" + path, "CLAUDE_PROJECT_DIR=" + project}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -100,5 +102,29 @@ func TestSettingsWithABOM(t *testing.T) {
 	os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte("\xef\xbb\xbf"+`{"enabledPlugins":{"aitk@innaka-tech":true},"hooks":{"SessionStart":[{"hooks":[{"command":"aitk brief"}]}]}}`), 0o644)
 	if !ProjectRunsBrief(root) || !EnabledForProject(root) {
 		t.Fatal("a BOM must not hide the hook or the plugin setting")
+	}
+}
+
+// Exit 2 would block the user's prompt, and an older aitk exits 2 on a command it does not know.
+func TestTalkHookNeverBlocksAPrompt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell")
+	}
+	bin, plain, proj := t.TempDir(), t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(proj, "aitk.toml"), nil, 0o644)
+	if out := runShell(t, TalkHook, proj, bin); out != "" {
+		t.Fatalf("no aitk: silent (the session hook gave the hint): %q", out)
+	}
+	fake := filepath.Join(bin, "aitk")
+	os.WriteFile(fake, []byte("#!/bin/sh\necho 'error[E_USAGE]' >&2\nexit 2\n"), 0o755)
+	if out := runShell(t, TalkHook, proj, bin); out != "" {
+		t.Fatalf("an older aitk: silent: %q", out)
+	}
+	os.WriteFile(fake, []byte("#!/bin/sh\necho \"called $AITK_PLUGIN $*\"\n"), 0o755)
+	if out := runShell(t, TalkHook, proj, bin); strings.TrimSpace(out) != "called 1 -C "+proj+" talk --hook" {
+		t.Fatalf("with aitk: %q", out)
+	}
+	if out := runShell(t, TalkHook, plain, bin); out != "" {
+		t.Fatalf("not an aitk repo: never run it: %q", out)
 	}
 }

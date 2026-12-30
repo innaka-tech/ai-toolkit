@@ -101,7 +101,7 @@ Semua perintah terpasang native di Claude Code, Codex, OpenCode, Gemini CLI, Qwe
 ### Karakter dan gaya bicara
 
 - **Karakter lean senior engineer** (diadaptasi dari [Ponytail](https://github.com/DietrichGebert/ponytail), MIT): perubahan terkecil yang benar-benar berfungsi, tidak pernah memangkas validasi, error handling, keamanan, atau aksesibilitas, dan setiap jawaban ditutup dengan **Skipped:** dan **Risk:**. Mode: `lite`, `full`, `ultra`, `off` (`/aitk-lean`).
-- **Caveman**: jawaban singkat dan hemat token (`/aitk-caveman lite|full|off`). Kode, perintah, path, error, peringatan, pertanyaan untuk Anda, dan baris Skipped/Risk tidak pernah dipotong.
+- **Caveman**: jawaban singkat dan hemat token, maksimal 5 baris pendek kecuali Anda minta detail (`/aitk-caveman lite|full|off`). Di Claude Code mode ini diingatkan ulang di setiap pesan. Kode, perintah, path, error, peringatan, pertanyaan untuk Anda, dan baris Skipped/Risk tidak pernah dipotong.
 
 Keduanya bisa diatur di tiga tingkat; yang lebih spesifik menang:
 

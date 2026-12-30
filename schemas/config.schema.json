@@ -348,10 +348,12 @@
           "enum": [
             "normal",
             "lite",
-            "caveman"
+            "caveman",
+            "full",
+            "off"
           ],
           "default": "normal",
-          "description": "Reply style; code, commands, errors, warnings and Skipped/Risk lines are never shortened"
+          "description": "Reply style (full = caveman, off = normal, as /aitk-caveman names them); code, commands, errors, warnings and Skipped/Risk lines are never shortened"
         },
         "auto_persona": {
           "type": "boolean",

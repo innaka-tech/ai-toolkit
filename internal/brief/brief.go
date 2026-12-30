@@ -242,6 +242,9 @@ func Build(p *project.Project, budget int, taskID string) *Brief {
 	} else if problem != "" {
 		b.Rules = append([]string{"AGENTS.md's style block cannot be updated (" + problem + "): ask the user to fix it."}, b.Rules...)
 	}
+	for _, w := range p.Config.StyleWarnings() {
+		b.Rules = append([]string{"Tell the user: " + w + "."}, b.Rules...)
+	}
 	if active != "" && (t == nil || !strings.EqualFold(t.ID, active)) {
 		b.MissingActive = active
 		b.Rules = append([]string{"The active task " + active + " does not exist on this branch (switched branches?): run `aitk doctor --fix`, then `aitk task next`."}, b.Rules...)

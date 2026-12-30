@@ -10,6 +10,16 @@
         ],
         "matcher": "startup|resume|compact"
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "d=\"${CLAUDE_PROJECT_DIR:-.}\"; r=$(git -C \"$d\" rev-parse --show-toplevel 2>/dev/null || echo \"$d\"); if [ -f \"$r/aitk.toml\" ] && command -v aitk >/dev/null 2>&1; then AITK_PLUGIN=1 aitk -C \"$d\" talk --hook 2>/dev/null; fi; exit 0",
+            "type": "command"
+          }
+        ]
+      }
     ]
   }
 }
