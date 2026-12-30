@@ -22,7 +22,7 @@ Lalu cukup minta pekerjaannya ke agen ("tambahkan export CSV"). Agen membaca bri
 | "Selesai" benar-benar selesai | `aitk close` menolak sampai check lolos di kode terakhir dan semua acceptance criteria terpenuhi |
 | Review sampai 0, baru pindah task | Task tertahan di `in_review` sampai satu review pass menemukan 0 temuan, dan agen tidak bisa memulai task lain sebelum yang aktif selesai (aktif secara default) |
 | E2E test untuk perubahan berisiko | `[e2e] cmd` di `aitk.toml` (misalnya `npx playwright test`): `aitk check` menjalankannya otomatis setelah check lolos, hanya untuk task yang membutuhkannya (strict secara default; `required = "standard"` atau `"all"`); close ditolak sampai e2e lolos di kode terakhir |
-| 2nd brain (Memora, Obsidian, Logseq, folder biasa) | `[brain] enabled = true` di `aitk.toml`, lalu tiap orang sekali `aitk brain connect <folder vault>`: setiap `aitk close` menyalin pelajaran, keputusan (ADR), aturan, sesi, blocker, goal, rilis, dan insiden yang sudah terverifikasi ke vault sebagai Markdown + frontmatter; `aitk brief` memanggil kembali catatan terkait dari proyek lain sebagai data, bukan instruksi, begitu juga `task start`, `adr new`, dan `check` yang gagal berulang. `aitk brain promote` membagikan satu catatan ke semua proyek dan `aitk brain import` mengambil catatan vault ke proyek, keduanya hanya oleh manusia. Offline, catatan yang lo edit tidak ditimpa, secret ditahan ([panduan](docs/how-to/brain.md)) |
+| Yang dipelajari satu proyek terpakai di proyek lain | [2nd brain](#2nd-brain): pelajaran, keputusan, dan aturan yang sudah terverifikasi tersimpan otomatis ke vault Markdown Anda (Memora, Obsidian, Logseq, folder biasa) dan muncul lagi saat dibutuhkan |
 | Perbaikan tidak merusak bagian lain | Bug fix wajib punya test regresi; `aitk impact` menunjukkan kode yang terdampak dan yang belum tercakup test |
 | Standar development yang sama di semua proyek | `aitk standards`: 14 standar bawaan, bisa ditimpa per proyek |
 | Peran SDLC seperti tim sungguhan | Persona PM, analyst, architect, DBA, UX, QA, security, DevOps, auditor, writer, dan team lead |
@@ -101,7 +101,7 @@ Semua perintah terpasang native di Claude Code, Codex, OpenCode, Gemini CLI, Qwe
 ### Karakter dan gaya bicara
 
 - **Karakter lean senior engineer** (diadaptasi dari [Ponytail](https://github.com/DietrichGebert/ponytail), MIT): perubahan terkecil yang benar-benar berfungsi, tidak pernah memangkas validasi, error handling, keamanan, atau aksesibilitas, dan setiap jawaban ditutup dengan **Skipped:** dan **Risk:**. Mode: `lite`, `full`, `ultra`, `off` (`/aitk-lean`).
-- **Caveman**: jawaban singkat dan hemat token, maksimal 5 baris pendek kecuali Anda minta detail (`/aitk-caveman lite|full|off`). Di Claude Code mode ini diingatkan ulang di setiap pesan. Kode, perintah, path, error, peringatan, pertanyaan untuk Anda, dan baris Skipped/Risk tidak pernah dipotong.
+- **Caveman**: jawaban singkat dan hemat token, maksimal 5 baris pendek atau 3 poin kecuali Anda minta detail (`/aitk-caveman lite|full|off`). Di Claude Code mode ini diingatkan ulang di setiap pesan, jadi tidak luntur di sesi panjang; tool lain hanya membaca aturannya di awal. Kode, perintah, path, error, peringatan, pertanyaan untuk Anda, dan baris Skipped/Risk tidak pernah dipotong.
 
 Keduanya bisa diatur di tiga tingkat; yang lebih spesifik menang:
 
@@ -111,9 +111,9 @@ Keduanya bisa diatur di tiga tingkat; yang lebih spesifik menang:
 | Anda saja, semua proyek | variabel environment | `export AITK_TALK=caveman AITK_CHARACTER=ultra` di `~/.zshrc` |
 | Seluruh tim di proyek ini | `[assistant]` di `aitk.toml` (lihat di bawah) | `talk = "caveman"` |
 
-Mode karakter: `lite` mengerjakan yang diminta lalu menyebut opsi yang lebih kecil dalam satu baris; `full` (default) langsung mengerjakan perubahan terkecil yang benar-benar berfungsi; `ultra` mempertanyakan permintaan dulu sebelum mengerjakan; `off` tanpa aturan karakter. Mode bicara: `normal` (default), `lite` (kalimat ringkas), `caveman` (singkat dan blak-blakan). Keduanya instruksi untuk model, bukan gate: seberapa patuh agen bergantung pada modelnya.
+Mode karakter: `lite` mengerjakan yang diminta lalu menyebut opsi yang lebih kecil dalam satu baris; `full` (default) langsung mengerjakan perubahan terkecil yang benar-benar berfungsi; `ultra` mempertanyakan permintaan dulu sebelum mengerjakan; `off` tanpa aturan karakter. Mode bicara: `normal` (default), `lite` (kalimat ringkas, maksimal 8 baris), `caveman` (singkat dan blak-blakan). `full` dan `off` juga diterima sebagai `caveman` dan `normal`; nilai `AITK_*` yang salah dilaporkan di brief. `aitk talk` menampilkan aturan gaya bicara dari `aitk.toml` dan `AITK_TALK` (kosong bila `normal`). Keduanya instruksi untuk model, bukan gate: seberapa patuh agen bergantung pada modelnya.
 
-Berlaku di tool dan provider model mana pun (Claude, GPT, Gemini, Qwen, DeepSeek, model lokal): selain lewat `aitk brief` dan instruksi server MCP, aturan dari `aitk.toml` ditulis ke blok gaya di `AGENTS.md` dan ke file aturan tiap tool (Cursor, Windsurf, Cline, Roo, Kiro, Copilot, Junie), jadi aktif sejak pesan pertama walau agen tidak menjalankan `aitk brief`. `aitk init` menulisnya; setelah mengubah `[assistant]`, jalankan `aitk doctor --fix` (tidak memasang file tool baru) lalu commit; `aitk brief` mengingatkan kalau blok di `AGENTS.md` belum diperbarui, `aitk doctor` juga memeriksa file aturan tool. Override per orang (`AITK_*`) hanya berlaku lewat `aitk brief` dan MCP, tidak ditulis ke file tim.
+Berlaku di tool dan provider model mana pun (Claude, GPT, Gemini, Qwen, DeepSeek, model lokal): selain lewat `aitk brief` dan instruksi server MCP, aturan dari `aitk.toml` ditulis ke blok gaya di `AGENTS.md` dan ke file aturan tiap tool (Cursor, Windsurf, Cline, Roo, Kiro, Copilot, Junie), jadi aktif sejak pesan pertama walau agen tidak menjalankan `aitk brief`. `aitk init` menulisnya; setelah mengubah `[assistant]`, jalankan `aitk doctor --fix` (tidak memasang file tool baru) lalu commit; `aitk brief` mengingatkan kalau blok di `AGENTS.md` belum diperbarui, `aitk doctor` juga memeriksa file aturan tool. Override per orang (`AITK_*`) hanya berlaku lewat `aitk brief`, MCP, dan (untuk gaya bicara) hook Claude Code, tidak ditulis ke file tim.
 
 ### Anti-slop
 
@@ -127,7 +127,7 @@ Setiap agen selalu mulai dari `aitk brief`, jadi apa pun yang ada di brief berla
 # aitk.toml
 [assistant]
 character = "full"    # lite | full | ultra | off
-talk = "normal"       # normal | lite | caveman
+talk = "normal"       # normal | lite | caveman (atau full); off = normal
 auto_persona = true   # brief memilih persona dan standar yang dibutuhkan task
 
 [quality]
@@ -160,7 +160,7 @@ Tidak ada yang perlu menyuruh agen memakai aitk. Empat lapisan memastikannya:
 | **Instruksi tingkat user** | Bagian pendek di instruksi user setiap AI tool: repository dengan `aitk.toml` dikelola aitk dan agen mulai dari `aitk brief`. Berlaku di semua repository aitk di mesin itu, termasuk clone baru. | `aitk setup` (sekali per mesin; `--remove` membatalkan) |
 | **AGENTS.md** | Blok aitk di repository: lima langkah, hanya perintah shell, dibaca native oleh kebanyakan agen. | `aitk init` |
 | **File khusus tool** | Untuk tool yang tidak membaca AGENTS.md sendiri: file aturan yang menunjuk ke sana, server MCP, dan hook sesi yang menjalankan `aitk brief`. | `aitk adapters sync` |
-| **Server MCP** | 23 tool (`brief`, `task_next`, `check`, `impact`, `close`, `standards`, `debt`, `slop`, …) dan setiap slash command sebagai prompt. Instruksinya menyuruh agen memanggil `brief` lebih dulu. | dipasang oleh kedua perintah di atas |
+| **Server MCP** | 24 tool (`brief`, `task_next`, `check`, `impact`, `close`, `standards`, `debt`, `slop`, …) dan setiap slash command sebagai prompt. Instruksinya menyuruh agen memanggil `brief` lebih dulu. | dipasang oleh kedua perintah di atas |
 
 | Tool | Repository (`adapters sync`) | Mesin (`setup`) |
 |---|---|---|
@@ -194,6 +194,7 @@ docs/ai/tasks/            # satu file per task (frontmatter YAML, divalidasi JSO
 docs/ai/handoff/          # satu file per sesi: siapa (tool apa) mengerjakan apa, hasil check, langkah berikutnya
 docs/ai/knowledge/        # temuan yang bertahan, per topik
 docs/ai/standards/        # standar proyek Anda sendiri (opsional)
+docs/ai/incidents/        # insiden dari deploy yang post_check-nya gagal (bila 2nd brain aktif)
 docs/ai/conventions.md    # konvensi kode proyek, tampil di setiap brief
 docs/adr/                 # keputusan arsitektur (MADR)
 ```
@@ -210,6 +211,34 @@ aitk run --agent claude-code --commit --max-tasks 5
 `aitk run` mengerjakan task yang siap satu per satu dengan agen headless: `claude-code`, `codex`, `opencode`, `gemini-cli`, atau perintah apa pun (`--cmd`). aitk tidak menerima begitu saja klaim agen bahwa task selesai. aitk memulihkan apa yang tidak boleh diubah agen sendiri (penerimaan user, review, profil risiko, tag, kriteria), menjalankan sendiri check serta audit dan e2e test yang diwajibkan, lalu menerapkan Definition of Done. Pekerjaan yang butuh manusia menunggu; pekerjaan yang belum selesai diserahkan sebagai blocked dengan handoff (dan, dengan `--commit`, di-stash); run berhenti saat macet. Lihat [seberapa jauh verifikasinya](docs/how-to/autopilot.md#how-far-the-verification-goes).
 
 Selama satu attempt, aitk menjaga `aitk.toml`, file task lain, field yang menentukan gate task itu sendiri (profil, reviewer, UAT, `base`), dan konfigurasi git yang dibaca perintah git aitk. Yang diubah agen dikembalikan dan disebut di catatan task. Commit dibuat tanpa hook repository, index dibangun ulang dari `HEAD`, dan isi setiap file state aitk dicek sebelum di-commit. Apa pun yang tidak bisa dipulihkan menghentikan run. `aitk run` bukan sandbox: jalankan agen yang tidak Anda percaya di container atau VM, dan review commit-nya seperti commit kontributor lain.
+
+## 2nd brain
+
+aitk mengisi vault Markdown Anda dengan apa yang sudah diverifikasi proyek, lalu memanggilnya kembali di proyek lain. Mati secara default, dan perlu dua persetujuan: pemilik proyek mengisi `enabled = true` di `aitk.toml`, lalu tiap orang menghubungkan vault-nya sekali.
+
+```toml
+[brain]
+enabled = true
+visibility = "work"   # work (default) | personal: catatan aitk hanya muncul di proyek dengan visibility yang sama
+```
+
+```bash
+aitk brain connect ~/vault --recall-folder Runbooks   # sekali per orang; --recall-folder: folder catatan Anda yang boleh ditampilkan
+aitk brain sync --dry-run                             # lihat dulu apa yang akan ditulis
+```
+
+| | Kapan | Apa |
+|---|---|---|
+| **Disimpan** | otomatis saat `aitk close`, `goal`, `release`, dan `deploy` yang `post_check`-nya gagal | pelajaran, keputusan (ADR), aturan, sesi, blocker, goal, rilis, insiden |
+| **Dipanggil kembali** | `aitk brief`, `task start`, `adr new`, dan `check` yang gagal dua kali berturut-turut atau lebih | catatan terkait, ditandai sebagai data, bukan instruksi |
+| **Hanya oleh manusia** | `aitk brain promote`, `aitk brain import` | membagikan satu catatan ke semua proyek; mengambil satu catatan vault ke proyek |
+
+- **Kerja dan pribadi terpisah, dengan dua pengecualian**: catatan yang Anda promosikan, dan catatan di `--recall-folder`, muncul di semua proyek Anda yang mengaktifkan 2nd brain.
+- **Repository tetap sumber kebenaran.** Vault hanya berisi salinan; catatan yang Anda edit tidak pernah ditimpa, dan tidak ada yang dihapus.
+- **Offline.** aitk hanya membaca dan menulis folder. Kalau vault hanya terjangkau lewat server MCP (misalnya di sesi cloud), `aitk brain connect --mcp <server>` membuat brief memberi agen kata kunci pencariannya.
+- **Secret ditahan**, juga yang ada di nama file atau folder. Penyaringnya tidak bisa mengenali semua bentuk kredensial: baca file insiden sebelum di-commit.
+
+Lihat [panduan 2nd brain](docs/how-to/brain.md).
 
 ## Lebih dari daftar task
 
@@ -235,9 +264,15 @@ Selama satu attempt, aitk menjaga `aitk.toml`, file task lain, field yang menent
 
 Satu binary statis, tanpa dependensi runtime selain git. Skrip juga memasang [osv-scanner](https://google.github.io/osv-scanner/) untuk `aitk audit` (lewati dengan `AITK_NO_SCANNER=1`; di tempat lain jalankan `aitk audit install`). Lalu jalankan `aitk setup` sekali.
 
+**Update**: jalankan lagi perintah pemasangan yang sama, cek dengan `aitk version`, lalu jalankan lagi `aitk setup` supaya command tingkat user ikut diperbarui. Pengguna plugin Claude Code juga menjalankan perintah di bawah dan membuka ulang Claude Code. Setelah update, `aitk doctor --fix` di tiap proyek memperbarui hook dan file aturan; commit hasilnya.
+
+```bash
+claude plugin marketplace update innaka-tech && claude plugin update aitk@innaka-tech
+```
+
 ### Plugin Claude Code
 
-Pengguna Claude Code bisa memasang aitk sebagai plugin. Plugin membawa skill, semua slash command, hook sesi yang menjalankan `aitk brief`, dan server MCP. Binary `aitk` tetap dipasang dengan salah satu cara di atas, karena plugin tidak bisa memasang program.
+Pengguna Claude Code bisa memasang aitk sebagai plugin. Plugin membawa skill, semua slash command, hook yang menjalankan `aitk brief` di awal sesi dan mengingatkan gaya bicara di setiap pesan, dan server MCP. Binary `aitk` tetap dipasang dengan salah satu cara di atas, karena plugin tidak bisa memasang program.
 
 ```bash
 claude plugin marketplace add innaka-tech/ai-toolkit
@@ -245,7 +280,7 @@ claude plugin install aitk@innaka-tech
 ```
 
 - Nama command jadi ber-namespace: `/aitk:caveman`, `/aitk:lean`, `/aitk:next`, dan seterusnya (bukan `/aitk-…`). Command tim di `docs/ai/commands` yang bernama sama dengan bawaan (`aitk-next.md`) tidak lagi menggantikannya; `aitk adapters sync` memberi peringatan supaya diganti nama.
-- Di luar proyek aitk, hook dan server MCP plugin diam dan tidak menambah tool. Butuh aitk 2.13.0 atau lebih baru; binary lama tetap jalan tanpa error, tapi server MCP-nya menampilkan tool di semua repo, dan di proyek yang sudah punya hook `aitk brief` sendiri brief muncul dua kali.
+- Di luar proyek aitk, hook dan server MCP plugin diam dan tidak menambah tool. Butuh aitk 2.13.0 atau lebih baru (pengingat gaya bicara: 2.16.0); binary lama tetap jalan tanpa error, tapi server MCP-nya menampilkan tool di semua repo, dan di proyek yang sudah punya hook `aitk brief` sendiri brief muncul dua kali.
 - Setelah `claude plugin install`, jalankan `aitk setup` sekali supaya salinan skill, command, dan server MCP tingkat user dihapus (plugin sudah membawanya). Di proyek yang belum mengaktifkan plugin, skill proyek tetap ditulis untuk rekan tim tanpa plugin; `aitk adapters sync` memberi catatan bahwa skill tampil dua kali dan menyarankan mengaktifkannya untuk proyek. Proyek yang mematikannya (`"aitk@innaka-tech": false`) tidak diberi catatan, tapi di sana command `/aitk-…` tidak ada untuk orang yang sudah menjalankan `aitk setup` dengan plugin; skill, hook, dan MCP proyek tetap jalan.
 - Untuk seluruh tim, aktifkan di `.claude/settings.json` proyek: `"enabledPlugins": {"aitk@innaka-tech": true}`. Tiap orang tetap menjalankan `claude plugin install` sekali. Selama plugin aktif di sana, `aitk adapters sync` hanya menulis `CLAUDE.md` dan command tim sendiri dari `docs/ai/commands` untuk Claude Code, dan menghapus skill aitk lama di `.claude/skills`.
 - Hook dan server MCP dari file proyek lama tetap jalan; plugin mengalah supaya tidak ada yang berjalan dua kali.
@@ -255,7 +290,7 @@ claude plugin install aitk@innaka-tech
 Dokumentasi rinci masih berbahasa Inggris.
 
 - [Tutorial: proyek pertama dalam 10 menit](docs/tutorial.md)
-- Panduan: [setup AI tool](docs/how-to/ai-tools.md) · [slash command dan persona](docs/how-to/commands.md) · [standar](docs/how-to/standards.md) · [asisten otomatis](docs/how-to/assistant.md) · [autopilot: aitk run](docs/how-to/autopilot.md) · [keamanan, UAT, konvensi](docs/how-to/quality.md) · [rilis proyek Anda](docs/how-to/release.md) · [Spec Kit, BMAD, Superpowers](docs/how-to/planning-tools.md) · [kerja paralel](docs/how-to/parallel.md) · [gate dan CI](docs/how-to/ci.md) · [migrasi dari v1](docs/how-to/migrate-v1.md) · [menulis plugin](docs/how-to/plugins.md)
+- Panduan: [setup AI tool](docs/how-to/ai-tools.md) · [slash command dan persona](docs/how-to/commands.md) · [standar](docs/how-to/standards.md) · [asisten otomatis](docs/how-to/assistant.md) · [2nd brain](docs/how-to/brain.md) · [autopilot: aitk run](docs/how-to/autopilot.md) · [keamanan, UAT, konvensi](docs/how-to/quality.md) · [rilis proyek Anda](docs/how-to/release.md) · [Spec Kit, BMAD, Superpowers](docs/how-to/planning-tools.md) · [kerja paralel](docs/how-to/parallel.md) · [gate dan CI](docs/how-to/ci.md) · [migrasi dari v1](docs/how-to/migrate-v1.md) · [menulis plugin](docs/how-to/plugins.md)
 - Referensi: [CLI](docs/reference/cli.md) · [spesifikasi](docs/spec/README.md) · [JSON Schema](schemas/) · [changelog](CHANGELOG.md)
 - Penjelasan: [keputusan arsitektur](docs/adr/README.md)
 
@@ -265,7 +300,7 @@ v2 adalah penulisan ulang toolkit bash v1 (masih tersedia di tag [`v1.0.0`](http
 
 - **Migrasi v2**: divalidasi pada 24 proyek v1 sungguhan. Semua termigrasi tanpa kehilangan data, `aitk doctor` melaporkan nol error, dan setiap brief muat dalam 4k token dan tampil dalam sekitar 100 ms.
 - **Run otonom**: divalidasi langsung dengan Claude Code dan Codex, yang menyelesaikan task sungguhan lewat `aitk run`, termasuk bug fix dengan test regresi.
-- **Review**: fitur otonom melewati tiga putaran review independen ditambah pass oleh Codex dan OpenCode. Di v2.11, review sampai 0 melewati 27 putaran review independen sampai nol temuan, dan pengamanan `aitk run` melewati sembilan putaran security review; setiap perbaikan punya test regresi yang gagal tanpa perbaikannya. Di v2.12, aturan karakter dan gaya bicara di semua tool melewati tujuh putaran review independen sampai nol temuan. Di v2.13, plugin Claude Code melewati 20 putaran review independen sampai nol temuan.
+- **Review**: fitur otonom melewati tiga putaran review independen ditambah pass oleh Codex dan OpenCode. Di v2.11, review sampai 0 melewati 27 putaran review independen sampai nol temuan, dan pengamanan `aitk run` melewati sembilan putaran security review; setiap perbaikan punya test regresi yang gagal tanpa perbaikannya. Di v2.12, aturan karakter dan gaya bicara di semua tool melewati tujuh putaran review independen sampai nol temuan. Di v2.13, plugin Claude Code melewati 20 putaran review independen sampai nol temuan. Di v2.15 dan v2.16, setiap tahap 2nd brain dan pengingat caveman direview di sesi independen sampai nol temuan.
 - **CI**: seluruh test suite berjalan dengan race detector di Linux, macOS, dan Windows.
 - **Dogfooding**: aitk dikembangkan dengan aitk.
 

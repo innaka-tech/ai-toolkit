@@ -9,7 +9,7 @@ The project owner opts in once, in the committed `aitk.toml`:
 ```toml
 [brain]
 enabled = true
-visibility = "work"   # work (default) | personal: notes are recalled only into projects of the same visibility, unless you promote one
+visibility = "work"   # work (default) | personal: aitk's notes are recalled only into projects of the same visibility, unless you promote one; recall folders show in all
 recall = 5            # vault notes the brief may show (0 turns recall off)
 # id = "billing-api"  # copies of one starter (whatever their names) and shallow clones
 ```
