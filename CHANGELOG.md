@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- `aitk brain import` says what to change when it finds secret-like text: rename the note when its path has it (without repeating the path), and the note, not `--text`, when a one-line note has it.
+
 ## [2.16.0] - 2026-12-30
 
 Caveman replies are really short now, and stay short for the whole session.

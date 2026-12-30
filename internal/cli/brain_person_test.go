@@ -172,7 +172,17 @@ func TestBrainImport(t *testing.T) {
 	expect(t, aitk(t, dir, "brain", "import", "Long.md", "--text", "Set\nDB_PASSWORD=Zk3qP9vLx7Rt2WmB", "--yes"), 3, "E_SECRET")
 	expect(t, aitk(t, dir, "knowledge", "add", "Staging\rDB_PASSWORD=Zk3qP9vLx7Rt2WmB"), 3, "E_SECRET")
 	write(t, v, token+".md", "# Fine\n\ntext\n")
-	expect(t, aitk(t, dir, "brain", "import", token+".md", "--yes"), 3, "E_SECRET")
+	for _, args := range [][]string{{}, {"--text", "Rotate the staging token"}} { // the name is kept as the source
+		r := aitk(t, dir, append([]string{"brain", "import", token + ".md", "--yes"}, args...)...)
+		expect(t, r, 3, "E_SECRET")
+		if !strings.Contains(r.stdout, "rename the note") || strings.Contains(r.stdout, token) {
+			t.Fatalf("%v: say to rename the note, without repeating the secret: %s", args, r.stdout)
+		}
+	}
+	write(t, v, "OneLine.md", "DB_PASSWORD=Zk3qP9vLx7Rt2WmB")
+	if r := aitk(t, dir, "brain", "import", "OneLine.md", "--yes"); errCode(r) != "E_SECRET" || !strings.Contains(r.stdout, "OneLine.md has secret-like text") {
+		t.Fatalf("no --text was given, so the note is named: %s", r.stdout)
+	}
 	if runtime.GOOS != "windows" {
 		if err := os.Symlink(outside, filepath.Join(v, "link.md")); err != nil {
 			t.Fatal(err)
@@ -277,6 +287,12 @@ func TestBrainPromoteReportsOrphansAndKeepsPersonsFiles(t *testing.T) {
 		t.Fatalf("the person's file never stands in for aitk's: %v", s)
 	}
 	os.Remove(moved)
+	after := filepath.Join(filepath.Dir(moved), strings.Replace(filepath.Base(moved), "my-name", "zz", 1)) // read after aitk's copy
+	write(t, v, "aitk/Global/Lessons/"+filepath.Base(after), before+"\nedited\n")
+	if s := states(t, dir); s[fixed] != "promoted" {
+		t.Fatalf("nor when it comes later in the folder: %v", s)
+	}
+	os.Remove(after)
 
 	// An edited heading is still that copy.
 	write(t, v, copyPath, strings.Replace(before, "# Wait 50", "# My wait 50", 1))
@@ -294,6 +310,16 @@ func TestBrainPromoteReportsOrphansAndKeepsPersonsFiles(t *testing.T) {
 	r = aitk(t, dir, "brain", "promote", "decision/adr-0001")
 	mustOK(t, r)
 	target := data(r)["path"].(string)
+	// Only a lesson's file is named after its title: a renamed and edited decision is the person's.
+	text := read(t, v, target)
+	mine := strings.Replace(target, "adr-0001", "my-adr", 1)
+	os.Remove(filepath.Join(v, filepath.FromSlash(target)))
+	write(t, v, mine, text+"\nedited\n")
+	if s := states(t, dir); mine == target || s["decision/adr-0001"] != "" {
+		t.Fatalf("a renamed, edited decision is not aitk's copy: %v", s)
+	}
+	os.Remove(filepath.Join(v, filepath.FromSlash(mine)))
+	write(t, v, target, text)
 	write(t, v, "aitk/Global/Archive/mine.md", read(t, v, target))
 	adr("New queue retries")
 	if r := aitk(t, dir, "brain", "promote", "decision/adr-0001", "--dry-run"); data(r)["state"] != "outdated" {

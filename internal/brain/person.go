@@ -296,8 +296,11 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	}
 	im := &Import{Path: rel(v.Dir, file)}
 	im.Source = "vault:" + (&url.URL{Path: im.Path}).EscapedPath() // no spaces: the entry's fields are split on them
-	written := text                                                // as the person wrote it, line by line
-	if strings.TrimSpace(text) == "" {
+	if fs := secrets.ScanLine(im.Path, 1, im.Path); len(fs) > 0 {  // the path is stored as the source; not repeated here
+		return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the note (or its folder) without the secret, then import it", "the note's path has secret-like text (%s); it was not imported", fs[0].Rule)
+	}
+	written, given := text, strings.TrimSpace(text) != "" // as the person wrote it, line by line
+	if !given {
 		_, body, ok := doc.Split(raw)
 		if !ok {
 			body = raw
@@ -313,9 +316,9 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	}
 	// Scan the lines before they are joined: many secret rules look at the start of a line.
 	im.Text = oneFinding(text)
-	for i, l := range append(secrets.Lines(written), im.Text, im.Path) {
+	for i, l := range append(secrets.Lines(written), im.Text) {
 		if fs := secrets.ScanLine(im.Path, i+1, l); len(fs) > 0 {
-			if written == text {
+			if given {
 				return nil, apperr.New("E_SECRET", apperr.ExitGate, "say the finding without the secret, and refer to it by name", "--text has secret-like text (%s); it was not imported", fs[0].Rule)
 			}
 			return nil, apperr.New("E_SECRET", apperr.ExitGate, "remove the secret from the note, or say the finding without it: --text \"<finding>\"", "%s has secret-like text (%s); it was not imported", im.Path, fs[0].Rule)
