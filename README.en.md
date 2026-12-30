@@ -43,7 +43,7 @@ Nobody has to tell an agent to use aitk. Four layers make sure it finds out:
 
 | Tool | Repository (`adapters sync`) | Machine (`setup`) |
 |---|---|---|
-| Claude Code | `CLAUDE.md` → `@AGENTS.md`, `.mcp.json`, SessionStart hook, Agent Skill | `~/.claude/CLAUDE.md`, user-level Agent Skill, commands, MCP via `claude mcp add --scope user` |
+| Claude Code | `CLAUDE.md` → `@AGENTS.md`, `.mcp.json`, SessionStart and UserPromptSubmit hooks, Agent Skill | `~/.claude/CLAUDE.md`, user-level Agent Skill, commands, MCP via `claude mcp add --scope user` |
 | Codex CLI | `AGENTS.md` (native) | `~/.codex/AGENTS.md`, MCP in `~/.codex/config.toml`, prompts, Agent Skill |
 | OpenCode | `AGENTS.md` (native), `opencode.json` MCP | `~/.config/opencode/AGENTS.md`, MCP in `opencode.json` |
 | Gemini CLI | `.gemini/settings.json`: AGENTS.md as context, MCP, SessionStart hook | `~/.gemini/GEMINI.md`, MCP in `settings.json` |

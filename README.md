@@ -164,7 +164,7 @@ Tidak ada yang perlu menyuruh agen memakai aitk. Empat lapisan memastikannya:
 
 | Tool | Repository (`adapters sync`) | Mesin (`setup`) |
 |---|---|---|
-| Claude Code | `CLAUDE.md` → `@AGENTS.md`, `.mcp.json`, SessionStart hook, Agent Skill | `~/.claude/CLAUDE.md`, Agent Skill tingkat user, commands, MCP via `claude mcp add --scope user` |
+| Claude Code | `CLAUDE.md` → `@AGENTS.md`, `.mcp.json`, hook SessionStart dan UserPromptSubmit, Agent Skill | `~/.claude/CLAUDE.md`, Agent Skill tingkat user, commands, MCP via `claude mcp add --scope user` |
 | Codex CLI | `AGENTS.md` (native) | `~/.codex/AGENTS.md`, MCP di `~/.codex/config.toml`, prompts, Agent Skill |
 | OpenCode | `AGENTS.md` (native), MCP di `opencode.json` | `~/.config/opencode/AGENTS.md`, MCP di `opencode.json` |
 | Gemini CLI | `.gemini/settings.json`: AGENTS.md sebagai konteks, MCP, SessionStart hook | `~/.gemini/GEMINI.md`, MCP di `settings.json` |

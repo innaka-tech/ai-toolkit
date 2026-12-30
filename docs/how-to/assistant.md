@@ -13,7 +13,7 @@ auto_persona = true   # the brief picks the personas and standards the task need
 | Setting | Default | Effect in the brief |
 |---|---|---|
 | `character` | `full` | `lite`: propose the smaller option and let the user pick. `full`: smallest change that fully works, never cutting safety. `ultra`: challenge the request first. `off`: no character rules. All but `off` end replies with **Skipped:** and **Risk:**. |
-| `talk` | `normal` | `lite`: terse sentences, at most 8 lines. `caveman`: at most 5 short lines or 3 bullets. Longer only when the user asks for detail. Code, commands, paths, errors, warnings, questions for the user, and Skipped/Risk are never shortened and do not count. `full` and `off` (the names `/aitk-caveman` uses) mean `caveman` and `normal`; an aitk older than 2.15.1 refuses them in `aitk.toml`. |
+| `talk` | `normal` | `lite`: terse sentences, at most 8 lines. `caveman`: at most 5 short lines or 3 bullets. Longer only when the user asks for detail. Code, commands, paths, errors, warnings, questions for the user, and Skipped/Risk are never shortened and do not count. `full` and `off` (the names `/aitk-caveman` uses) mean `caveman` and `normal`; aitk 2.15.0 and older refuse them in `aitk.toml`. |
 | `auto_persona` | `true` | Lists the personas the active task needs and tells the agent to run them before close. |
 
 One person can use a different style without changing the team's file:
@@ -28,11 +28,11 @@ A value that is no mode is ignored, and the brief says so.
 
 A rule read once at the start fades as a session grows. In Claude Code, a `UserPromptSubmit` hook (`aitk talk --hook`) therefore repeats the active talk mode with every prompt:
 
-- It also follows `/aitk-caveman full|lite|off`, "normal mode" and "stop caveman" typed in that session, which win over `AITK_TALK` and `aitk.toml`. aitk stores only the mode, under a hash of the session id in `$XDG_STATE_HOME/aitk/talk/` (else `~/.local/state/aitk/talk/`), and drops it 30 days after it was set.
-- With `talk = "normal"` it prints nothing and costs no tokens; otherwise about 130 tokens per prompt.
+- It also follows `/aitk-caveman full|lite|off` at the start of a prompt, and a prompt that is just "normal mode" or "stop caveman", in that session; these win over `AITK_TALK` and `aitk.toml`. aitk stores only the mode, under a hash of the session id in `$XDG_STATE_HOME/aitk/talk/` (else `~/.local/state/aitk/talk/`), and ignores it 30 days after it was set.
+- With `talk = "normal"` it prints nothing and costs no tokens; otherwise roughly 100 to 150 tokens per prompt.
 - It never blocks a prompt, also with an older aitk or none.
 
-The Claude Code plugin brings the hook. A project without the plugin gets it from `aitk adapters sync` (or `aitk doctor --fix`). Other tools have the rule from the files below, without the per-prompt reminder. `aitk talk` shows the mode `aitk.toml` and `AITK_TALK` give.
+The Claude Code plugin brings the hook, for repositories with `aitk.toml`. A project without the plugin gets it from `aitk adapters sync` (or `aitk doctor --fix`). Other tools have the rule from the files below, without the per-prompt reminder. `aitk talk` shows the mode `aitk.toml` and `AITK_TALK` give.
 
 ## With any tool and any model
 

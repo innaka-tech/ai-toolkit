@@ -15,7 +15,6 @@ import (
 
 	"github.com/innaka-tech/ai-toolkit/v2/internal/fsx"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/plugin"
-	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
 )
 
 // talkKeep is how long a session's talk mode is remembered after it was set.
@@ -28,6 +27,13 @@ func (a *app) talkCmd() *cobra.Command {
 	c := &cobra.Command{Use: "talk", Short: "Print the active reply style (nothing when it is normal)", Args: cobra.NoArgs}
 	c.Flags().BoolVar(&hook, "hook", false, "read a Claude Code prompt event on stdin and follow the mode the user set in that session")
 	c.RunE = a.wrap(func(cmd *cobra.Command, _ []string) (*result, error) {
+		session := ""
+		if hook {
+			session = sessionTalk(cmd.InOrStdin()) // first, so a mode is remembered wherever the session is
+			if d := os.Getenv("CLAUDE_PROJECT_DIR"); d != "" && a.dir == "" {
+				a.dir = d // the session may have moved to a nested repository
+			}
+		}
 		p, err := a.open()
 		if plugin.Active() && (noConfig(err) || err == nil && plugin.ProjectRunsTalk(p.Root)) {
 			return &result{}, nil // as for brief: the project's own hook already does it
@@ -35,17 +41,11 @@ func (a *app) talkCmd() *cobra.Command {
 		if err != nil {
 			return nil, err
 		}
-		project := p.Config.TalkMode()
-		mode := project
-		if hook {
-			if s := sessionTalk(cmd.InOrStdin()); s != "" {
-				mode = s
-			}
+		mode := p.Config.TalkMode()
+		if session != "" {
+			mode = session
 		}
-		rule := style.Talk(mode)
-		if mode == "normal" && project != "normal" { // AGENTS.md and the brief still say otherwise
-			rule = "Talk normal: the user turned short replies off in this session."
-		}
+		rule := p.Config.TalkRule(mode)
 		human := ""
 		if rule != "" {
 			human = "Reply style for this reply (aitk): " + rule
@@ -58,22 +58,21 @@ func (a *app) talkCmd() *cobra.Command {
 	return c
 }
 
-// talkCommand matches the slash command as typed (/aitk-caveman full, /aitk:caveman). An editor
-// may put context lines before it, so it only has to start a line.
-var talkCommand = regexp.MustCompile(`(?m)^[ \t]*/aitk[-:]caveman(?:[ \t]+(\S+))?[ \t]*\r?$`)
+// talkCommand matches the slash command as typed (/aitk-caveman full, /aitk:caveman). It must
+// start the prompt, so quoted text and pasted docs set nothing; only the context blocks an editor
+// extension puts first (<ide_opened_file>…</ide_opened_file>) may come before it.
+var talkCommand = regexp.MustCompile(`^(?:\s*<ide_[a-z_]+>(?s:.*?)</ide_[a-z_]+>)*\s*/aitk[-:]caveman(?:[ \t]+(\S+)|\s|$)`)
 
 // promptTalk is the talk mode a prompt sets: "" when it sets none.
 func promptTalk(prompt string) string {
 	if m := talkCommand.FindStringSubmatch(prompt); m != nil {
-		switch strings.ToLower(m[1]) {
-		case "", "full":
-			return "caveman"
+		switch strings.ToLower(strings.Trim(m[1], "\"'`.,;:!()[]")) {
 		case "lite":
 			return "lite"
-		case "off":
+		case "off", "normal":
 			return "normal"
 		}
-		return ""
+		return "caveman" // full, nothing, or a request typed after the command
 	}
 	switch strings.ToLower(strings.Trim(prompt, " \t\r\n.!")) {
 	case "normal mode", "stop caveman":
@@ -106,6 +105,9 @@ func sessionTalk(in io.Reader) string {
 			fsx.WriteFile(file, []byte(set+"\n"), 0o600)
 		}
 		return set
+	}
+	if i, err := os.Stat(file); err != nil || time.Since(i.ModTime()) > talkKeep {
+		return "" // an expired file goes with the next mode that is set
 	}
 	b, _ := os.ReadFile(file)
 	switch s := strings.TrimSpace(string(b)); s {

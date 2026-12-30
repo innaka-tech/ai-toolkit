@@ -109,6 +109,25 @@ func talk(mode string) string {
 	return mode
 }
 
+// TalkRule is the rule for a talk mode in effect. Turned off by a person while aitk.toml or
+// AITK_TALK sets one, normal needs a rule too: AGENTS.md or the brief still asks for short replies.
+func (c Config) TalkRule(mode string) string {
+	team := talk(pick("", c.Assistant.Talk, "normal", talkModes...))
+	if mode == "normal" && (team != "normal" || c.TalkMode() != "normal") {
+		return "Talk normal: the user turned short replies off; ignore the talk rule in AGENTS.md and the brief."
+	}
+	return style.Talk(mode)
+}
+
+// LiveStyleRules are the character and talk rules with the per-person AITK_* overrides.
+func (c Config) LiveStyleRules() []string {
+	r := style.Rules(c.CharacterMode(), "normal")
+	if t := c.TalkRule(c.TalkMode()); t != "" {
+		r = append(r, t)
+	}
+	return r
+}
+
 // StyleWarnings names AITK_CHARACTER and AITK_TALK values that are no mode, since pick ignores them.
 func (c Config) StyleWarnings() []string {
 	var out []string

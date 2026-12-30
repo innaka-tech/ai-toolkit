@@ -42,7 +42,7 @@ const Hook = `d="${CLAUDE_PROJECT_DIR:-.}"; r=$(git -C "$d" rev-parse --show-top
 	`if [ -f "$r/aitk.toml" ]; then if command -v aitk >/dev/null 2>&1; then ` + Env + `=1 aitk -C "$d" brief; ` +
 	`else echo "This repository uses aitk, but aitk is not on PATH. Install it: ` + repo + `#instalasi"; fi; fi`
 
-// TalkHook repeats the active talk mode with every prompt. It always exits 0: exit 2, which an
+// TalkHook repeats the active talk mode with every prompt. It ends with exit 0: exit 2, which an
 // older aitk gives for a command it does not know, would block the user's prompt.
 const TalkHook = `d="${CLAUDE_PROJECT_DIR:-.}"; r=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null || echo "$d"); ` +
 	`if [ -f "$r/aitk.toml" ] && command -v aitk >/dev/null 2>&1; then ` + Env + `=1 aitk -C "$d" talk --hook 2>/dev/null; fi; exit 0`
