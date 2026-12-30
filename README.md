@@ -111,9 +111,9 @@ Keduanya bisa diatur di tiga tingkat; yang lebih spesifik menang:
 | Anda saja, semua proyek | variabel environment | `export AITK_TALK=caveman AITK_CHARACTER=ultra` di `~/.zshrc` |
 | Seluruh tim di proyek ini | `[assistant]` di `aitk.toml` (lihat di bawah) | `talk = "caveman"` |
 
-Mode karakter: `lite` mengerjakan yang diminta lalu menyebut opsi yang lebih kecil dalam satu baris; `full` (default) langsung mengerjakan perubahan terkecil yang benar-benar berfungsi; `ultra` mempertanyakan permintaan dulu sebelum mengerjakan; `off` tanpa aturan karakter. Mode bicara: `normal` (default), `lite` (kalimat ringkas, maksimal 8 baris), `caveman` (singkat dan blak-blakan). `full` dan `off` juga diterima sebagai `caveman` dan `normal`; nilai `AITK_*` yang salah dilaporkan di brief. `aitk talk` menampilkan aturan yang sedang aktif. Keduanya instruksi untuk model, bukan gate: seberapa patuh agen bergantung pada modelnya.
+Mode karakter: `lite` mengerjakan yang diminta lalu menyebut opsi yang lebih kecil dalam satu baris; `full` (default) langsung mengerjakan perubahan terkecil yang benar-benar berfungsi; `ultra` mempertanyakan permintaan dulu sebelum mengerjakan; `off` tanpa aturan karakter. Mode bicara: `normal` (default), `lite` (kalimat ringkas, maksimal 8 baris), `caveman` (singkat dan blak-blakan). `full` dan `off` juga diterima sebagai `caveman` dan `normal`; nilai `AITK_*` yang salah dilaporkan di brief. `aitk talk` menampilkan aturan gaya bicara dari `aitk.toml` dan `AITK_TALK` (kosong bila `normal`). Keduanya instruksi untuk model, bukan gate: seberapa patuh agen bergantung pada modelnya.
 
-Berlaku di tool dan provider model mana pun (Claude, GPT, Gemini, Qwen, DeepSeek, model lokal): selain lewat `aitk brief` dan instruksi server MCP, aturan dari `aitk.toml` ditulis ke blok gaya di `AGENTS.md` dan ke file aturan tiap tool (Cursor, Windsurf, Cline, Roo, Kiro, Copilot, Junie), jadi aktif sejak pesan pertama walau agen tidak menjalankan `aitk brief`. `aitk init` menulisnya; setelah mengubah `[assistant]`, jalankan `aitk doctor --fix` (tidak memasang file tool baru) lalu commit; `aitk brief` mengingatkan kalau blok di `AGENTS.md` belum diperbarui, `aitk doctor` juga memeriksa file aturan tool. Override per orang (`AITK_*`) hanya berlaku lewat `aitk brief` dan MCP, tidak ditulis ke file tim.
+Berlaku di tool dan provider model mana pun (Claude, GPT, Gemini, Qwen, DeepSeek, model lokal): selain lewat `aitk brief` dan instruksi server MCP, aturan dari `aitk.toml` ditulis ke blok gaya di `AGENTS.md` dan ke file aturan tiap tool (Cursor, Windsurf, Cline, Roo, Kiro, Copilot, Junie), jadi aktif sejak pesan pertama walau agen tidak menjalankan `aitk brief`. `aitk init` menulisnya; setelah mengubah `[assistant]`, jalankan `aitk doctor --fix` (tidak memasang file tool baru) lalu commit; `aitk brief` mengingatkan kalau blok di `AGENTS.md` belum diperbarui, `aitk doctor` juga memeriksa file aturan tool. Override per orang (`AITK_*`) hanya berlaku lewat `aitk brief`, MCP, dan (untuk gaya bicara) hook Claude Code, tidak ditulis ke file tim.
 
 ### Anti-slop
 
@@ -219,7 +219,7 @@ aitk mengisi vault Markdown Anda dengan apa yang sudah diverifikasi proyek, lalu
 ```toml
 [brain]
 enabled = true
-visibility = "work"   # work (default) | personal: catatan hanya muncul di proyek dengan visibility yang sama
+visibility = "work"   # work (default) | personal: catatan aitk hanya muncul di proyek dengan visibility yang sama
 ```
 
 ```bash
@@ -233,6 +233,7 @@ aitk brain sync --dry-run                             # lihat dulu apa yang akan
 | **Dipanggil kembali** | `aitk brief`, `task start`, `adr new`, dan `check` yang gagal dua kali berturut-turut atau lebih | catatan terkait, ditandai sebagai data, bukan instruksi |
 | **Hanya oleh manusia** | `aitk brain promote`, `aitk brain import` | membagikan satu catatan ke semua proyek; mengambil satu catatan vault ke proyek |
 
+- **Kerja dan pribadi terpisah, dengan dua pengecualian**: catatan yang Anda promosikan, dan catatan di `--recall-folder`, muncul di semua proyek Anda yang mengaktifkan 2nd brain.
 - **Repository tetap sumber kebenaran.** Vault hanya berisi salinan; catatan yang Anda edit tidak pernah ditimpa, dan tidak ada yang dihapus.
 - **Offline.** aitk hanya membaca dan menulis folder. Kalau vault hanya terjangkau lewat server MCP (misalnya di sesi cloud), `aitk brain connect --mcp <server>` membuat brief memberi agen kata kunci pencariannya.
 - **Secret ditahan**, juga yang ada di nama file atau folder. Penyaringnya tidak bisa mengenali semua bentuk kredensial: baca file insiden sebelum di-commit.
@@ -263,7 +264,7 @@ Lihat [panduan 2nd brain](docs/how-to/brain.md).
 
 Satu binary statis, tanpa dependensi runtime selain git. Skrip juga memasang [osv-scanner](https://google.github.io/osv-scanner/) untuk `aitk audit` (lewati dengan `AITK_NO_SCANNER=1`; di tempat lain jalankan `aitk audit install`). Lalu jalankan `aitk setup` sekali.
 
-**Update**: jalankan lagi perintah pemasangan yang sama, lalu cek dengan `aitk version`. Pengguna plugin Claude Code juga menjalankan perintah di bawah dan membuka ulang Claude Code. Setelah update, `aitk doctor --fix` di tiap proyek memperbarui hook dan file aturan; commit hasilnya.
+**Update**: jalankan lagi perintah pemasangan yang sama, cek dengan `aitk version`, lalu jalankan lagi `aitk setup` supaya command tingkat user ikut diperbarui. Pengguna plugin Claude Code juga menjalankan perintah di bawah dan membuka ulang Claude Code. Setelah update, `aitk doctor --fix` di tiap proyek memperbarui hook dan file aturan; commit hasilnya.
 
 ```bash
 claude plugin marketplace update innaka-tech && claude plugin update aitk@innaka-tech
