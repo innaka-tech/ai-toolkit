@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -70,16 +69,24 @@ var talkCommand = regexp.MustCompile(`^/aitk[-:]caveman(?:[ \t]+([^\r\n]*)|\s|$)
 func promptTalk(prompt string) string {
 	prompt = strings.ToLower(strings.TrimSpace(ideContext.ReplaceAllString(prompt, "")))
 	if m := talkCommand.FindStringSubmatch(prompt); m != nil {
-		words := strings.FieldsFunc(m[1], func(r rune) bool { return !unicode.IsLetter(r) })
-		if len(words) > 1 && words[0] == "turn" {
-			words = words[1:] // turn off
+		var words []string
+		for _, w := range strings.Fields(m[1]) {
+			switch w = strings.Trim(w, "\"'`.,;:!()[]"); w {
+			case "", "turn", "it", "please", "caveman", "mode", "now", "thanks":
+			default:
+				words = append(words, w)
+			}
 		}
 		if len(words) > 0 {
 			switch words[0] {
 			case "lite":
 				return "lite"
-			case "off", "normal", "stop", "disable", "none":
+			case "off":
 				return "normal"
+			case "normal", "stop", "disable", "none":
+				if len(words) == 1 { // more words are a request: "stop the server from crashing"
+					return "normal"
+				}
 			}
 		}
 		return "caveman" // full, nothing, or a request typed after the command

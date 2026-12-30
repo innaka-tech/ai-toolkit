@@ -80,6 +80,14 @@ func TestTalkFollowsTheSessionsSlashCommand(t *testing.T) {
 	want("a", "/aitk-caveman 'full'", "caveman")
 	want("a", "/aitk-caveman turn off", "normal")
 	want("a", "/aitk-caveman turn the retry on", "caveman")
+	want("a", "/aitk-caveman turn it off, please", "normal")
+	want("a", "/aitk-caveman off-by-one bug in the pager, fix it", "caveman")
+	want("a", "/aitk-caveman disable", "normal")
+	want("a", "/aitk-caveman stop the server from crashing", "caveman")
+	want("a", "/aitk-caveman none", "normal")
+	want("a", "/aitk-caveman normal users cannot log in", "caveman")
+	want("a", "<ide_opened_file>a</ide_opened_file>\n<ide_selection>b</ide_selection>\n/aitk:caveman off", "normal")
+	want("a", "see <ide_selection>b</ide_selection>/aitk-caveman full", "normal")
 	conf := read(t, dir, "aitk.toml")
 	write(t, dir, "aitk.toml", "broken") // the mode is remembered even while aitk.toml is invalid
 	if talkErr(t, dir, "a", "/aitk-caveman lite") == 0 {
