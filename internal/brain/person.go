@@ -215,6 +215,9 @@ func Promote(p *project.Project, v *Vault, ref string, dry bool) (*Promotion, er
 	if n == nil {
 		return nil, apperr.New("E_BRAIN_NOTE", apperr.ExitUsage, "aitk brain promote (lists the notes and their ids)", "no lesson, rule or decision %q in this repository", clip(ref, 120))
 	}
+	if rule := pathSecret(n.Source); rule != "" {
+		return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the source file without the secret", "the source path of %s has secret-like text (%s); it was not promoted", n.ID, rule)
+	}
 	if rule := secretIn(n); rule != "" {
 		return nil, apperr.New("E_SECRET", apperr.ExitGate, "remove the secret from "+n.Source, "%s has secret-like text (%s); it was not promoted", n.ID, rule)
 	}
@@ -283,6 +286,9 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	if within(file, filepath.Join(v.Dir, "aitk")) {
 		return nil, bad("is below aitk/, the folder aitk writes to: those notes already come from a repository")
 	}
+	if rule := pathSecret(rel(v.Dir, file)); rule != "" { // the path is stored as the source, and other refusals repeat it
+		return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the note (or its folder) without the secret, then import it", "the note's path has secret-like text (%s); it was not imported", rule)
+	}
 	if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() || !strings.EqualFold(filepath.Ext(file), ".md") {
 		return nil, bad("is not a Markdown note")
 	}
@@ -296,8 +302,8 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	}
 	im := &Import{Path: rel(v.Dir, file)}
 	im.Source = "vault:" + (&url.URL{Path: im.Path}).EscapedPath() // no spaces: the entry's fields are split on them
-	written := text                                                // as the person wrote it, line by line
-	if strings.TrimSpace(text) == "" {
+	written, given := text, strings.TrimSpace(text) != ""          // as the person wrote it, line by line
+	if !given {
 		_, body, ok := doc.Split(raw)
 		if !ok {
 			body = raw
@@ -313,9 +319,9 @@ func ReadImport(v *Vault, ref, text string) (*Import, error) {
 	}
 	// Scan the lines before they are joined: many secret rules look at the start of a line.
 	im.Text = oneFinding(text)
-	for i, l := range append(secrets.Lines(written), im.Text, im.Path) {
+	for i, l := range append(secrets.Lines(written), im.Text) {
 		if fs := secrets.ScanLine(im.Path, i+1, l); len(fs) > 0 {
-			if written == text {
+			if given {
 				return nil, apperr.New("E_SECRET", apperr.ExitGate, "say the finding without the secret, and refer to it by name", "--text has secret-like text (%s); it was not imported", fs[0].Rule)
 			}
 			return nil, apperr.New("E_SECRET", apperr.ExitGate, "remove the secret from the note, or say the finding without it: --text \"<finding>\"", "%s has secret-like text (%s); it was not imported", im.Path, fs[0].Rule)

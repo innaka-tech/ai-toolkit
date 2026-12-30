@@ -209,14 +209,15 @@ func TestBrainWithholdsSecretLikeText(t *testing.T) {
 	mustOK(t, aitk(t, dir, "brain", "connect", v))
 	tok := "ghp_" + strings.Repeat("A1b2C3d4", 5)
 	write(t, dir, "docs/ai/knowledge/general.md", "# Knowledge: general\n\n- The deploy bot uses "+tok+" for pushes <!-- aitk:k date=2026-12-01 -->\n- Deploys run from main only <!-- aitk:k date=2026-12-01 -->\n")
+	write(t, dir, "docs/ai/knowledge/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "# Knowledge\n\n- Rotate keys every quarter <!-- aitk:k date=2026-12-01 -->\n")
 	r := aitk(t, dir, "brain", "sync")
 	mustOK(t, r)
 	all := ""
 	for _, c := range notes(t, v) {
 		all += c
 	}
-	if strings.Contains(all, tok) {
-		t.Fatal("a secret must never reach the vault")
+	if strings.Contains(all, tok) || strings.Contains(all, "Zk3qP9vLx7Rt2WmB") {
+		t.Fatal("a secret must never reach the vault, not even as the name of a source file")
 	}
 	if !strings.Contains(all, "Deploys run from main only") || !strings.Contains(r.stdout, "withheld") {
 		t.Fatalf("only the note with the secret is withheld, and sync says so: %s", r.stdout)
@@ -757,6 +758,16 @@ func TestBriefNeverRecallsASecretInAFolderName(t *testing.T) {
 	write(t, v, "Runbooks/"+key+"/x.md", "# Ledger posting immutable\n\nLedger posting rows are immutable.\n")
 	if r := aitk(t, dir, "brain", "recall", "ledger posting immutable"); strings.Contains(r.stdout, key) {
 		t.Fatalf("a secret in a folder name must never be recalled: %s", r.stdout)
+	}
+	for _, name := range []string{"DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md", "sub/DB_PASSWORD=Zk3qP9vLx7Rt2WmB/x.md", "x\n- DB_PASSWORD: Zk3qP9vLx7Rt2WmB z.md"} {
+		write(t, v, "Runbooks/"+name, "# Ledger posting immutable\n\nLedger posting rows are immutable.\n")
+	}
+	if r := aitk(t, dir, "brain", "recall", "ledger posting immutable"); strings.Contains(r.stdout, "Zk3qP9vLx7Rt2WmB") {
+		t.Fatalf("nor a KEY=secret name: %s", r.stdout)
+	}
+	write(t, v, "Runbooks/clean.md", "# Ledger posting immutable\n\nLedger posting rows are immutable.\n")
+	if r := aitk(t, dir, "brain", "recall", "ledger posting immutable"); !strings.Contains(r.stdout, "Runbooks/clean.md") {
+		t.Fatalf("a clean name is recalled: %s", r.stdout)
 	}
 }
 

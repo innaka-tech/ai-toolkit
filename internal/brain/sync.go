@@ -614,9 +614,32 @@ func tags(proj, typ string, extra ...string) []string {
 	return out
 }
 
+// pathLines are the lines to scan for a path: the whole, and each part without .md,
+// with and without its number (0001-). A rule for KEY=value looks at the start of a line, and takes "value.md" for code (a.b).
+func pathLines(path string) []string {
+	out := []string{path}
+	for _, s := range strings.Split(path, "/") {
+		if n := len(s) - len(".md"); n > 0 && strings.EqualFold(s[n:], ".md") {
+			s = s[:n]
+		}
+		out = append(out, s, strings.TrimLeft(s, "0123456789-_. "))
+	}
+	return secrets.Lines(strings.Join(out, "\n")) // a name can hold a line break
+}
+
+// pathSecret returns the first secret rule a path trips, or "".
+func pathSecret(path string) string {
+	for i, l := range pathLines(path) {
+		if f := secrets.ScanLine("path", i+1, l); len(f) > 0 {
+			return f[0].Rule
+		}
+	}
+	return ""
+}
+
 // secretIn returns the first secret rule a note's text trips, or "".
 func secretIn(n *note) string {
-	all := strings.Join([]string{n.Title, n.Body, n.Task, n.Source, n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
+	all := strings.Join([]string{n.Title, n.Body, n.Task, strings.Join(pathLines(n.Source), "\n"), n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
 	for i, l := range secrets.Lines(all) {
 		if f := secrets.ScanLine(n.Rel, i+1, l); len(f) > 0 {
 			return f[0].Rule
