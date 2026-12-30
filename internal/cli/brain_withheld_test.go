@@ -86,12 +86,55 @@ func TestBrainNeverPrintsAWithheldSecret(t *testing.T) {
 			return nil
 		})
 	}
+	r = aitk(t, dir, "brain", "promote") // the source is still there: its old copy is listed below it
+	mustOK(t, r)
+	if out := clean("the list with an old copy", r); !strings.Contains(out, "aitk/Global/Rules/(name withheld: it has a secret)-") {
+		t.Fatalf("the old copy is still shared, so the list shows where: %s", out)
+	}
 	os.Remove(std) // renamed: the old notes have no source any more
 	for _, args := range [][]string{{"brain", "sync"}, {"brain", "status"}, {"brain", "promote"}, {"brain", "promote", "rule/standard-plain"}} {
 		r := aitk(t, dir, args...)
 		mustOK(t, r)
 		if out := clean("old notes: "+strings.Join(args, " "), r); len(args) == 2 && !strings.Contains(out, "Rules/(name withheld") {
 			t.Fatalf("%v says in which folder the old note is: %s", args, out)
+		}
+	}
+}
+
+// aitk's own prefix ("ADR-0003: ", "Blocked: ", "- date · task · ") or joining a paragraph's
+// lines must not hide a KEY=value from the scan.
+func TestBrainWithholdsASecretBehindAPrefix(t *testing.T) {
+	const kv = "DB_PASSWORD=Zk3qP9vLx7Rt2WmB"
+	v := vault(t)
+	dir := brainRepo(t, true, "")
+	mustOK(t, aitk(t, dir, "brain", "connect", v))
+	write(t, dir, "docs/adr/0003-x.md", "---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: "+kv+"\n\nBecause.\n")
+	mustOK(t, aitk(t, dir, "goal", "add", "Fast deploys", "--id", "G-1"))
+	mustOK(t, aitk(t, dir, "task", "new", "PLACEHOLDER", "--id", "T-aaaa", "--goal", "G-1", "--ac", "x"))
+	mustOK(t, aitk(t, dir, "task", "block", "T-aaaa", "--reason", "Waiting"))
+	mustOK(t, aitk(t, dir, "task", "new", "Plain", "--id", "T-bbbb", "--ac", "x"))
+	mustOK(t, aitk(t, dir, "task", "block", "T-bbbb", "--reason", "Waiting"))
+	hand := func(name, at, task, outcome string) {
+		write(t, dir, "docs/ai/handoff/"+name+"-"+task+".md", "---\nschema: aitk.handoff/v1\ntask: "+task+"\ntool: x\nat: \""+at+"\"\noutcome: "+outcome+"\n---\n\n## Work\n\nWaiting for\n"+kv+"\n")
+	}
+	hand("20261201T010101Z", "2026-12-01T01:01:01Z", "T-bbbb", "blocked")
+	hand("20261101T010101Z", "2026-11-01T01:01:01Z", "T-cccc", "done")
+	filepath.Walk(filepath.Join(dir, "docs/ai"), func(at string, i os.FileInfo, err error) error { // by hand: aitk refuses to record it
+		if b, _ := os.ReadFile(at); err == nil && !i.IsDir() && strings.Contains(string(b), "PLACEHOLDER") {
+			os.WriteFile(at, []byte(strings.ReplaceAll(string(b), "PLACEHOLDER", kv)), 0o644)
+		}
+		return nil
+	})
+	r := aitk(t, dir, "brain", "sync")
+	mustOK(t, r)
+	for at, text := range notes(t, v) {
+		if strings.Contains(text, "Zk3qP9vLx7Rt2WmB") {
+			t.Errorf("%s holds the secret", at)
+		}
+	}
+	for _, id := range []string{"decision/adr-0003", "blocker/t-aaaa", "goal/g-1", "blocker/t-bbbb", "sessions/2026-11"} {
+		if !strings.Contains(r.stdout, id+" (") {
+			t.Errorf("%s must be withheld: %s", id, r.stdout)
 		}
 	}
 }

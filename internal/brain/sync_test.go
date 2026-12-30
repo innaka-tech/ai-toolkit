@@ -1,6 +1,7 @@
 package brain
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,14 +58,19 @@ func TestArchiveHidesASecretSourceName(t *testing.T) {
 	os.MkdirAll(filepath.Dir(at), 0o755)
 	os.WriteFile(at, []byte("---\nstatus: active\n---\n\nx\n"), 0o644)
 	res := &SyncResult{}
-	if err := archive(root, existingNote{path: at, clean: true, source: "docs/ai/standards/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"}, false, res); err != nil {
+	if err := archive(root, existingNote{path: at, typ: Rule, clean: true, source: "docs/ai/standards/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"}, false, res); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(res.Archived, ""); !strings.HasPrefix(got, "Rules/(name withheld") {
 		t.Fatalf("archived: %q", got)
 	}
-	if got := shownPath("Rules/a.md", "docs/a.md"); got != "Rules/a.md" {
-		t.Fatalf("an ordinary name stays: %q", got)
+	const secret = "docs/adr/0001-DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"
+	if a, b := shownPath("Rules/a.md", Rule, "docs/a.md"), shownPath("Decisions/adr-0001-x.md", Decision, secret); a != "Rules/a.md" || b != "Decisions/adr-0001-x.md" {
+		t.Fatalf("a name that does not come from the source's name stays: %q %q", a, b)
+	}
+	gone := existingNote{path: at, typ: Rule, source: secret}
+	if got := gone.failed(root, &fs.PathError{Op: "open", Path: at, Err: fs.ErrPermission}).Error(); strings.Contains(got, "zk3q") || !strings.Contains(got, "permission denied") && !strings.Contains(got, fs.ErrPermission.Error()) {
+		t.Fatalf("a file error must not name the file: %q", got)
 	}
 }
 
@@ -72,5 +78,26 @@ func TestWithheldAsNamesACleanFolder(t *testing.T) {
 	n := &note{front: front{Project: "api", ID: "api/rule/standard-x", Type: Rule, Source: "docs/DB_PASSWORD=Zk3qP9vLx7Rt2WmB/deep/x.md"}}
 	if id, why := withheldAs(n); strings.Contains(id+why, "Zk3q") || !strings.Contains(why, "in docs (") || !strings.HasPrefix(id, "api/rule/withheld-") {
 		t.Fatalf("%q %q", id, why)
+	}
+}
+
+func TestWithheldAsAdvice(t *testing.T) {
+	const token = "AKIAZ3QP9VLX7RT2WMBQ"
+	for _, c := range []struct {
+		n    note
+		id   string
+		says string
+	}{
+		{note{front: front{ID: "p/sessions/2026-11", Type: Sessions}, Title: "Sessions 2026-11"}, "p/sessions/2026-11", "a handoff of 2026-11"},
+		{note{front: front{ID: "p/blocker/t-1", Type: Blocker, Source: "docs/ai/tasks/t.md"}, name: "T-1"}, "p/blocker/t-1", "the task's last handoff"},
+		{note{front: front{ID: "p/goal/g-1", Type: Goal, Source: "ai-state.json"}, name: "G-1"}, "p/goal/g-1", "the goal's tasks"},
+		{note{front: front{ID: "p/lesson/ab", Type: Lesson, Source: "docs/ai/knowledge/ops.md"}}, "p/lesson/ab", "another knowledge file"},
+		{note{front: front{ID: "p/decision/adr-0001", Type: Decision, Source: "docs/adr/0001-DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"}}, "p/decision/adr-0001", "rename a file in docs/adr"},
+		{note{front: front{Project: "p", ID: "p/release/1.0.0-" + strings.ToLower(token), Type: Release, Source: "CHANGELOG.md"}, name: "1.0.0-" + token}, "p/release/withheld-", "from CHANGELOG.md"},
+	} {
+		id, why := withheldAs(&c.n)
+		if !strings.HasPrefix(id, c.id) || !strings.Contains(why, c.says) || strings.Contains(strings.ToUpper(id+why), token) {
+			t.Errorf("%s: %q %q", c.n.ID, id, why)
+		}
 	}
 }

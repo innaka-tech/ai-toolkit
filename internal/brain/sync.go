@@ -3,6 +3,7 @@ package brain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -67,7 +68,8 @@ type note struct {
 	Rel   string // path below the project folder, slash-separated
 	Raw   string // source text that is not shown as is (raw tags), scanned for secrets too
 
-	promoted bool // a copy below aitk/Global
+	name     string // the id as its source writes it, where it is not a file's name
+	promoted bool   // a copy below aitk/Global
 }
 
 // SyncResult reports what a sync did.
@@ -172,7 +174,7 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 			}
 			if moveFrom != "" { // only once the note is safe at its new path
 				if err := os.Remove(moveFrom); err != nil && !os.IsNotExist(err) {
-					return nil, err
+					return nil, existing.byID[n.ID][0].failed(root, err)
 				}
 			}
 		}
@@ -264,7 +266,7 @@ func archive(root string, old existingNote, dry bool, res *SyncResult) error {
 	text := rehash(inFront(normalize(string(b)), func(f string) string { return statusRe.ReplaceAllString(f, "${1}archived") }))
 	if !dry {
 		if err := fsx.WriteFile(old.path, []byte(text), 0o644); err != nil {
-			return err
+			return old.failed(root, err)
 		}
 	}
 	res.Archived = append(res.Archived, old.shown(root))
@@ -439,8 +441,10 @@ func collect(p *project.Project, v *Vault) ([]*note, error) {
 	for m, list := range months {
 		sort.SliceStable(list, func(i, j int) bool { return list[i].At < list[j].At })
 		var b strings.Builder
+		var raw []string // on lines of their own for the secret scan
 		for _, h := range list {
-			head, summary := splitHandoff(h.Body)
+			head, summary, lines := splitHandoff(h.Body)
+			raw = append(raw, lines)
 			fmt.Fprintf(&b, "- %s · %s · %s", h.At[:10], h.Task, head)
 			if summary != "" {
 				b.WriteString(": " + summary)
@@ -449,6 +453,7 @@ func collect(p *project.Project, v *Vault) ([]*note, error) {
 		}
 		n := &note{front: base(Sessions, "sessions/"+m), Title: "Sessions " + m, Body: strings.TrimSpace(b.String())}
 		n.Date, n.Tags, n.Rel = list[len(list)-1].At[:10], tags(v.Project, Sessions), "Sessions/"+m+".md"
+		n.Raw = strings.Join(raw, "\n")
 		out = append(out, n)
 	}
 	// Blockers: tasks that are blocked now, with the latest handoff that explains why.
@@ -457,18 +462,18 @@ func collect(p *project.Project, v *Vault) ([]*note, error) {
 		if t.Status != task.Blocked || !idRe.MatchString(t.ID) {
 			continue // ids come from committed files: only a valid one may name a note
 		}
-		why := ""
+		why, raw := "", ""
 		for _, h := range hs { // newest first
 			if strings.EqualFold(h.Task, t.ID) {
-				_, why = splitHandoff(h.Body)
+				_, why, raw = splitHandoff(h.Body)
 				break
 			}
 		}
 		if why == "" {
 			why = "Blocked; see " + t.File + "."
 		}
-		n := &note{front: base(Blocker, "blocker/"+strings.ToLower(t.ID)), Title: "Blocked: " + t.Title, Body: why}
-		n.State, n.Task, n.Source = "open", t.ID, t.File
+		n := &note{front: base(Blocker, "blocker/"+strings.ToLower(t.ID)), Title: "Blocked: " + t.Title, Body: why, Raw: raw}
+		n.State, n.Task, n.Source, n.name = "open", t.ID, t.File, t.ID
 		if len(t.Updated) >= 10 {
 			n.Date = t.Updated[:10]
 		}
@@ -488,7 +493,12 @@ func collect(p *project.Project, v *Vault) ([]*note, error) {
 		id := strings.ToLower(g.ID)
 		n := &note{front: base(Goal, "goal/"+id), Title: "Goal " + g.ID + ": " + g.Title, Body: goalBody(g, tasks)}
 		n.State, n.Source, n.Tags = clip(g.Status, 40), project.StateFile, tags(v.Project, Goal, g.Status)
-		n.Rel = "Goals/" + slugOr(id, "goal") + ".md"
+		n.Rel, n.name = "Goals/"+slugOr(id, "goal")+".md", g.ID
+		for _, t := range tasks {
+			if strings.EqualFold(t.Goal, g.ID) {
+				n.Raw += t.Title + "\n"
+			}
+		}
 		out = append(out, n)
 	}
 	// Releases: the dated sections of the changelog.
@@ -498,7 +508,7 @@ func collect(p *project.Project, v *Vault) ([]*note, error) {
 			n.Title += " (yanked)"
 		}
 		n.Date, n.Source, n.Tags = r.date, p.Config.ChangelogFile(), tags(v.Project, Release)
-		n.Rel = "Releases/" + slugOr(r.version, "release") + ".md"
+		n.Rel, n.name = "Releases/"+slugOr(r.version, "release")+".md", r.version
 		out = append(out, n)
 	}
 	// Incidents: post-deploy checks that failed.
@@ -566,13 +576,13 @@ func dropHeading(body string) string {
 }
 
 // splitHandoff returns a handoff body's heading and its first paragraph.
-func splitHandoff(body string) (head, summary string) {
+func splitHandoff(body string) (head, summary, raw string) {
 	body = strings.TrimSpace(body)
 	first, rest, _ := strings.Cut(body, "\n")
 	head = strings.TrimSpace(headingRe.ReplaceAllString(first, ""))
 	para, _, _ := strings.Cut(strings.TrimSpace(rest), "\n\n")
 	summary = textx.Truncate(strings.Join(strings.Fields(para), " "), 300)
-	return head, summary
+	return head, summary, head + "\n" + para // raw: line by line, for the secret scan
 }
 
 // titleOf takes a lesson's first clause and shortens it on a word boundary.
@@ -639,24 +649,43 @@ func pathSecret(path string) string {
 	return ""
 }
 
-// withheldAs names a withheld note in messages: its id, and what to change. The id of a note comes
-// from its file's name and its title from the text, so either can hold the secret.
+// namedAfterSource are the kinds whose id and file name come from the name of their source file.
+func namedAfterSource(typ string) bool { return typ == Rule || typ == Incident }
+
+// withheldAs names a withheld note in messages: its id, unless that holds the secret, and what to
+// change. Some notes are built from more than their source file, so the advice names those too.
 func withheldAs(n *note) (id, why string) {
-	if pathSecret(n.Source) == "" {
-		return n.ID, "remove the secret from " + n.Source
+	id = n.ID
+	inPath := pathSecret(n.Source) != ""
+	if inPath && namedAfterSource(n.Type) || pathSecret(n.name) != "" {
+		sum := sha256.Sum256([]byte(n.Source + "\n" + n.ID))
+		id = n.Project + "/" + n.Type + "/withheld-" + hex.EncodeToString(sum[:3])
 	}
-	dir := path.Dir(n.Source)
-	for pathSecret(dir) != "" {
-		dir = path.Dir(dir)
+	if inPath {
+		dir := path.Dir(n.Source)
+		for pathSecret(dir) != "" {
+			dir = path.Dir(dir)
+		}
+		return id, "rename a file in " + dir + " (or a folder below it): its name has the secret"
 	}
-	sum := sha256.Sum256([]byte(n.Source))
-	return n.Project + "/" + n.Type + "/withheld-" + hex.EncodeToString(sum[:3]), "rename a file in " + dir + " (or a folder below it): its name has the secret"
+	from := n.Source
+	switch n.Type {
+	case Sessions:
+		from = "a handoff of " + strings.TrimPrefix(n.Title, "Sessions ") + " in " + project.DocsAI + "/handoff"
+	case Blocker:
+		from += " or the task's last handoff"
+	case Goal:
+		from += " or the title of one of the goal's tasks"
+	case Lesson:
+		from += " or another knowledge file with the same finding"
+	}
+	return id, "remove the secret from " + from
 }
 
-// shownPath is a vault path for a message, without the name when it comes from a source whose name
-// has a secret: an older aitk wrote such notes.
-func shownPath(at, source string) string {
-	if pathSecret(source) == "" {
+// shownPath is a vault path for a message, without the name when that comes from a source whose
+// name has a secret: an older aitk wrote such notes.
+func shownPath(at, typ, source string) string {
+	if !namedAfterSource(typ) || pathSecret(source) == "" {
 		return at
 	}
 	return path.Dir(at) + "/(name withheld: it has a secret)"
@@ -664,7 +693,8 @@ func shownPath(at, source string) string {
 
 // secretIn returns the first secret rule a note's text trips, or "".
 func secretIn(n *note) string {
-	all := strings.Join([]string{n.Title, n.Body, n.Task, strings.Join(pathLines(n.Source), "\n"), n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
+	_, bare, _ := strings.Cut(n.Title, ": ") // "ADR-0001: KEY=value": rules look at the start of a line
+	all := strings.Join([]string{n.Title, bare, n.Body, n.Task, strings.Join(pathLines(n.Source), "\n"), n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
 	for i, l := range secrets.Lines(all) {
 		if f := secrets.ScanLine(n.Rel, i+1, l); len(f) > 0 {
 			return f[0].Rule
@@ -786,12 +816,30 @@ func parseFront(text string) (front, bool) {
 type existingNote struct {
 	path   string
 	status string
+	typ    string
 	source string
 	clean  bool
 }
 
 // shown is the note's path for a message. See shownPath.
-func (e existingNote) shown(root string) string { return shownPath(rel(root, e.path), e.source) }
+func (e existingNote) shown(root string) string {
+	return shownPath(rel(root, e.path), e.typ, e.source)
+}
+
+// failed is a file error about the note, without a name that shown hides.
+func (e existingNote) failed(root string, err error) error {
+	at := e.shown(root)
+	if at == rel(root, e.path) {
+		return err
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		err = pe.Err
+	} else {
+		err = errors.New("the file cannot be changed")
+	}
+	return fmt.Errorf("%s: %w", at, err)
+}
 
 type existingSet struct{ byID map[string][]existingNote }
 
@@ -835,7 +883,7 @@ func scan(v *Vault, root string) (existingSet, error) {
 		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) || !v.ours(f.Repo) {
 			return nil // a person's file, or a note of another repository: never ours to change
 		}
-		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, source: f.Source, clean: clean(v, string(b), f.ID)})
+		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, typ: f.Type, source: f.Source, clean: clean(v, string(b), f.ID)})
 		return nil
 	})
 	return set, err

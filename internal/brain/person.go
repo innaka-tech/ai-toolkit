@@ -119,6 +119,18 @@ func globalCopies(v *Vault) (map[string]globalCopy, error) {
 	return out, err
 }
 
+// copySuffix is the end of a promoted file's name (-1a2b3c.md): a hash that tells hidden names apart.
+func copySuffix(at string) string { return at[max(0, len(at)-len("-1a2b3c.md")):] }
+
+// shown is the copy's path for a message. See shownPath.
+func (c globalCopy) shown(v *Vault) string {
+	at := rel(v.Dir, c.path)
+	if s := shownPath(at, c.front.Type, c.front.Source); s != at {
+		return s + copySuffix(at)
+	}
+	return at
+}
+
 func (c globalCopy) state(v *Vault, current string) string {
 	switch {
 	case !c.clean:
@@ -144,7 +156,7 @@ func Promotions(p *project.Project, v *Vault) ([]Promotion, error) {
 			id, why := withheldAs(n)
 			pr := Promotion{ID: shortID(id), Type: n.Type, Title: why, State: Withheld}
 			if c, ok := copies[shortID(n.ID)]; ok { // promoted before the secret came in, or by an older aitk
-				pr.Path = shownPath(rel(v.Dir, c.path), c.front.Source)
+				pr.Path = c.shown(v)
 			}
 			out = append(out, pr)
 			continue
@@ -176,9 +188,9 @@ func orphans(p *project.Project, v *Vault, notes []*note, copies map[string]glob
 			if s := c.state(v, c.text); s != Promoted {
 				state = s
 			}
-			pr := Promotion{ID: id, Type: c.front.Type, Title: c.title, State: state, Path: shownPath(rel(v.Dir, c.path), c.front.Source)}
-			if pathSecret(c.front.Source) != "" { // the id and title come from that name
-				pr.ID, pr.Title = c.front.Type+"/withheld", "its source's name has a secret: delete the file"
+			pr := Promotion{ID: id, Type: c.front.Type, Title: c.title, State: state, Path: c.shown(v)}
+			if pr.Path != rel(v.Dir, c.path) { // the id and title come from the hidden name too
+				pr.ID, pr.Title = c.front.Type+"/withheld"+strings.TrimSuffix(copySuffix(c.path), ".md"), "its source's name has a secret: delete the file"
 			}
 			out = append(out, pr)
 		}
