@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.16.1] - 2026-12-30
+
+The 2nd brain also recognises secrets in file and folder names.
+
 ### Fixed
 
 - `aitk brain import` says to rename the note when its path has secret-like text, and no longer repeats the path in that error. Before, it blamed the text.
