@@ -670,7 +670,7 @@ aitk switch <tool> [flags]
 
 ## `aitk talk`
 
-Print the active reply style (nothing when it is normal)
+Print the active reply style (nothing when no short style is set)
 
 ```
 aitk talk [flags]

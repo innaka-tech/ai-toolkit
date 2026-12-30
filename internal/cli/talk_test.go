@@ -21,6 +21,22 @@ func talkHook(t *testing.T, dir, session, prompt string) (mode, rule string) {
 
 func talkStdin(t *testing.T, dir, in string) (mode, rule string) {
 	t.Helper()
+	out := runTalk(t, dir, in)
+	mustOK(t, out)
+	d := data(out)
+	mode, _ = d["talk"].(string)
+	rule, _ = d["rule"].(string)
+	return mode, rule
+}
+
+func talkErr(t *testing.T, dir, session, prompt string) int {
+	t.Helper()
+	b, _ := json.Marshal(map[string]string{"session_id": session, "prompt": prompt})
+	return runTalk(t, dir, string(b)).code
+}
+
+func runTalk(t *testing.T, dir, in string) res {
+	t.Helper()
 	f := filepath.Join(t.TempDir(), "in")
 	os.WriteFile(f, []byte(in), 0o600)
 	r, err := os.Open(f)
@@ -30,12 +46,7 @@ func talkStdin(t *testing.T, dir, in string) (mode, rule string) {
 	old := os.Stdin
 	os.Stdin = r
 	defer func() { os.Stdin = old; r.Close() }()
-	out := aitk(t, dir, "talk", "--hook")
-	mustOK(t, out)
-	d := data(out)
-	mode, _ = d["talk"].(string)
-	rule, _ = d["rule"].(string)
-	return mode, rule
+	return aitk(t, dir, "talk", "--hook")
 }
 
 func TestTalkFollowsTheSessionsSlashCommand(t *testing.T) {
@@ -63,6 +74,19 @@ func TestTalkFollowsTheSessionsSlashCommand(t *testing.T) {
 	want("a", "/aitk-caveman fix the login bug", "caveman")
 	want("a", "/aitk:caveman Normal", "normal")
 	want("a", "/aitk-caveman\nfix it", "caveman")
+	want("a", "<ide_opened_file>x.go</ide_opened_file>\nstop caveman", "normal")
+	want("a", "/aitk-caveman full", "caveman")
+	want("a", "/aitk-caveman stop", "normal")
+	want("a", "/aitk-caveman 'full'", "caveman")
+	want("a", "/aitk-caveman turn off", "normal")
+	want("a", "/aitk-caveman turn the retry on", "caveman")
+	conf := read(t, dir, "aitk.toml")
+	write(t, dir, "aitk.toml", "broken") // the mode is remembered even while aitk.toml is invalid
+	if talkErr(t, dir, "a", "/aitk-caveman lite") == 0 {
+		t.Fatal("an invalid aitk.toml must still be an error")
+	}
+	write(t, dir, "aitk.toml", conf)
+	want("a", "hi", "lite")
 	want("a", "Stop caveman.", "normal")
 	want("a", "next", "normal")
 	want("a", "/aitk-caveman", "caveman")

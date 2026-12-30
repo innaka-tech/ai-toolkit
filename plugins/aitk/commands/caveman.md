@@ -28,4 +28,4 @@ Never shorten, paraphrase, or drop (in any mode), and do not count against the l
 If the user seems confused by a short answer, explain once in normal words, then return to the mode.
 The mode lasts until the user changes it or says "normal mode" / "stop caveman". For every session, the user can set `export AITK_TALK=caveman`.
 
-Reply with one line confirming the mode, in that mode.
+Reply with one line confirming the mode, in that mode. If a request follows the mode, do it too; without a mode word, use full.

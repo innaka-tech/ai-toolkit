@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- `aitk talk`, and a Claude Code hook that repeats the active talk mode with every prompt, so caveman no longer fades in a long session. It follows `/aitk-caveman full|lite|off` typed in the session, prints nothing in normal mode, and never blocks a prompt. The plugin brings it; other projects get it with `aitk doctor --fix`.
+- `aitk talk`, and a Claude Code hook that repeats the active talk mode with every prompt, so caveman no longer fades in a long session. It follows `/aitk-caveman full|lite|off` typed in the session, prints nothing when no short style is set, and never blocks a prompt. The plugin brings it; other projects get it with `aitk doctor --fix`.
 - `talk` and `AITK_TALK` accept `full` (caveman) and `off` (normal), the names `/aitk-caveman` uses.
 
 ### Changed

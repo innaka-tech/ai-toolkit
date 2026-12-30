@@ -35,7 +35,7 @@ Follows [clig.dev](https://clig.dev). One binary, `aitk`, with subcommands.
 | `aitk migrate [--dry-run] [--path P]` | Convert a v1 project (migration-v1.md). Prints a report; `--dry-run` writes nothing. |
 | `aitk doctor [--fix]` | Validate schemas, AGENTS.md block, adapter drift, stale tasks (`in_progress` > 7 days), inbox size, plugin health. `--fix` repairs what is safe. |
 | `aitk brief [--budget N] [--task ID]` | Print the brief (workflow.md §7). |
-| `aitk talk [--hook]` | Print the active talk mode's rule; nothing when it is `normal`. `--hook` reads a Claude Code prompt event on stdin and follows the mode set in that session (docs/how-to/assistant.md). |
+| `aitk talk [--hook]` | Print the active talk mode's rule; nothing when it is `normal`, unless that overrides a mode set in `aitk.toml` or `AITK_TALK`. `--hook` reads a Claude Code prompt event on stdin and follows the mode set in that session (docs/how-to/assistant.md). |
 
 ### Tasks
 

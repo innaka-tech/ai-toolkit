@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -24,7 +25,7 @@ const talkKeep = 30 * 24 * time.Hour
 // Claude Code (UserPromptSubmit): rules read once at session start fade in a long session.
 func (a *app) talkCmd() *cobra.Command {
 	var hook bool
-	c := &cobra.Command{Use: "talk", Short: "Print the active reply style (nothing when it is normal)", Args: cobra.NoArgs}
+	c := &cobra.Command{Use: "talk", Short: "Print the active reply style (nothing when no short style is set)", Args: cobra.NoArgs}
 	c.Flags().BoolVar(&hook, "hook", false, "read a Claude Code prompt event on stdin and follow the mode the user set in that session")
 	c.RunE = a.wrap(func(cmd *cobra.Command, _ []string) (*result, error) {
 		session := ""
@@ -58,23 +59,32 @@ func (a *app) talkCmd() *cobra.Command {
 	return c
 }
 
+// ideContext is what an editor extension puts before the typed prompt.
+var ideContext = regexp.MustCompile(`^(?:\s*<ide_[a-z_]+>(?s:.*?)</ide_[a-z_]+>)+`)
+
 // talkCommand matches the slash command as typed (/aitk-caveman full, /aitk:caveman). It must
-// start the prompt, so quoted text and pasted docs set nothing; only the context blocks an editor
-// extension puts first (<ide_opened_file>…</ide_opened_file>) may come before it.
-var talkCommand = regexp.MustCompile(`^(?:\s*<ide_[a-z_]+>(?s:.*?)</ide_[a-z_]+>)*\s*/aitk[-:]caveman(?:[ \t]+(\S+)|\s|$)`)
+// start the prompt, so quoted text and pasted docs set nothing.
+var talkCommand = regexp.MustCompile(`^/aitk[-:]caveman(?:[ \t]+([^\r\n]*)|\s|$)`)
 
 // promptTalk is the talk mode a prompt sets: "" when it sets none.
 func promptTalk(prompt string) string {
+	prompt = strings.ToLower(strings.TrimSpace(ideContext.ReplaceAllString(prompt, "")))
 	if m := talkCommand.FindStringSubmatch(prompt); m != nil {
-		switch strings.ToLower(strings.Trim(m[1], "\"'`.,;:!()[]")) {
-		case "lite":
-			return "lite"
-		case "off", "normal":
-			return "normal"
+		words := strings.FieldsFunc(m[1], func(r rune) bool { return !unicode.IsLetter(r) })
+		if len(words) > 1 && words[0] == "turn" {
+			words = words[1:] // turn off
+		}
+		if len(words) > 0 {
+			switch words[0] {
+			case "lite":
+				return "lite"
+			case "off", "normal", "stop", "disable", "none":
+				return "normal"
+			}
 		}
 		return "caveman" // full, nothing, or a request typed after the command
 	}
-	switch strings.ToLower(strings.Trim(prompt, " \t\r\n.!")) {
+	switch strings.Trim(prompt, " .!") {
 	case "normal mode", "stop caveman":
 		return "normal"
 	}

@@ -29,7 +29,7 @@ A value that is no mode is ignored, and the brief says so.
 A rule read once at the start fades as a session grows. In Claude Code, a `UserPromptSubmit` hook (`aitk talk --hook`) therefore repeats the active talk mode with every prompt:
 
 - It also follows `/aitk-caveman full|lite|off` at the start of a prompt, and a prompt that is just "normal mode" or "stop caveman", in that session; these win over `AITK_TALK` and `aitk.toml`. aitk stores only the mode, under a hash of the session id in `$XDG_STATE_HOME/aitk/talk/` (else `~/.local/state/aitk/talk/`), and ignores it 30 days after it was set.
-- With `talk = "normal"` it prints nothing and costs no tokens; otherwise roughly 100 to 150 tokens per prompt.
+- With no short style set it prints nothing and costs no tokens. Turned off against a style set in `aitk.toml` or `AITK_TALK`, it prints one line saying so. Otherwise roughly 100 to 150 tokens per prompt.
 - It never blocks a prompt, also with an older aitk or none.
 
 The Claude Code plugin brings the hook, for repositories with `aitk.toml`. A project without the plugin gets it from `aitk adapters sync` (or `aitk doctor --fix`). Other tools have the rule from the files below, without the per-prompt reminder. `aitk talk` shows the mode `aitk.toml` and `AITK_TALK` give.
