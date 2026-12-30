@@ -150,17 +150,19 @@ func TestOldNotesAreNotRecalled(t *testing.T) {
 	_, v := oldProject(t)
 	other := *v
 	other.Project, other.Repo = "web", "web"
-	blocked := func(id, why string) {
-		n := &note{front: front{Schema: Schema, ID: "api/blocker/" + id, Repo: v.Repo, Type: Blocker, Project: v.Project, Visibility: v.Visibility, Status: "active"}, Title: "Blocked: Worker stuck", Body: why}
+	blocked := func(id, title, why string) {
+		n := &note{front: front{Schema: Schema, ID: "api/blocker/" + id, Repo: v.Repo, Type: Blocker, Project: v.Project, Visibility: v.Visibility, Status: "active"}, Title: "Blocked: " + title, Body: why}
 		os.MkdirAll(filepath.Join(v.ProjectDir(), "Blockers"), 0o755)
 		os.WriteFile(filepath.Join(v.ProjectDir(), "Blockers", id+".md"), []byte(render(n)), 0o644)
 	}
-	blocked("t-1", "Waiting for "+kv+" from ops")
-	blocked("t-2", "Waiting for DB_PASSWORD: Zk3qP9vLx7Rt2WmB")
+	blocked("t-1", "Worker stuck", "Waiting for "+kv+" from ops")
+	blocked("t-2", "Worker stuck", "Waiting for DB_PASSWORD: Zk3qP9vLx7Rt2WmB")
+	blocked("t-4", "Worker stuck", "Waiting for DB_PWD=Zk3qP9vLx7Rt2WmB from ops team")
+	blocked("t-5", kv, "Worker stuck.")
 	if hits := Recall(&other, "config note standard because password checkout timeouts worker stuck", 10); len(hits) != 0 {
 		t.Fatalf("recalled: %+v", hits)
 	}
-	blocked("t-3", "Waiting for the vendor's answer: they check the token")
+	blocked("t-3", "Worker stuck", "Waiting for the vendor's answer: they check the token")
 	if hits := Recall(&other, "worker stuck vendor", 10); len(hits) != 1 {
 		t.Fatalf("an ordinary blocker is recalled: %+v", hits)
 	}

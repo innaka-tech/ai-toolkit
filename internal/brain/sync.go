@@ -709,12 +709,15 @@ func linesSecret(text string) string {
 	return ""
 }
 
-// joinedSecret looks for a secret at the start of every word: the lines were joined.
+// joinedSecret looks for a secret of one to three words anywhere in a text whose lines were joined:
+// some rules need the value to end the line.
 func joinedSecret(text string) bool {
 	words := strings.Fields(text)
 	for i := range words {
-		if linesSecret(strings.Join(words[i:min(len(words), i+3)], " ")) != "" {
-			return true
+		for n := 1; n <= 3 && i+n <= len(words); n++ {
+			if linesSecret(strings.Join(words[i:i+n], " ")) != "" {
+				return true
+			}
 		}
 	}
 	return false

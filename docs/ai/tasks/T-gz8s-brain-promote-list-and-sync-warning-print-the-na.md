@@ -7,7 +7,7 @@ tags:
   - bug
   - security
 created: "2026-12-30T11:35:16Z"
-updated: "2026-12-30T14:33:48Z"
+updated: "2026-12-30T14:38:03Z"
 created_by: claude-code
 workers:
   - claude-code
@@ -33,11 +33,17 @@ review:
       findings: 3
       tree: db3a49a512785cceef0f64bcf50bd9b559225698d889f479f17b3dcc2d7296d8
       independent: true
+    - "n": 4
+      by: claude-code
+      at: "2026-12-30T14:36:55Z"
+      findings: 2
+      tree: 3d7dc3bbff68d6419a34757bda35a8c74580dc9eb99803e687d901420dfdf5f7
+      independent: true
 evidence:
   check:
     cmd: go vet ./... && go test -short ./...
     exit_code: 0
-    duration_ms: 64945
+    duration_ms: 66430
     summary: |-
       …i-toolkit/v2/internal/fsx	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/gates	(cached)
@@ -46,12 +52,12 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/heal	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/jsonedit	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/knowledge	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.545s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/mcpserver	0.592s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/migrate	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	1.930s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/ops	2.045s
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugin	(cached)
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/plugin/gen	[no test files]
-      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.200s
+      ok  	github.com/innaka-tech/ai-toolkit/v2/internal/plugins	1.302s
       ?   	github.com/innaka-tech/ai-toolkit/v2/internal/proc	[no test files]
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/profile	(cached)
       ok  	github.com/innaka-tech/ai-toolkit/v2/internal/project	(cached)
@@ -68,8 +74,8 @@ evidence:
       ?   	github.com/innaka-tech/ai-toolkit/v2/schemas	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/skills	[no test files]
       ?   	github.com/innaka-tech/ai-toolkit/v2/standards	[no test files]
-    at: "2026-12-30T14:33:48Z"
-    tree: 3d7dc3bbff68d6419a34757bda35a8c74580dc9eb99803e687d901420dfdf5f7
+    at: "2026-12-30T14:38:03Z"
+    tree: cec8aeb7ca59689cd448e9b18d8ad090b5d6203f89e97c3e8c085e0c6fe5ba43
 ---
 
 ## Objective
