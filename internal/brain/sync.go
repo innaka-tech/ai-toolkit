@@ -589,7 +589,9 @@ func splitHandoff(body string) (head, summary, raw string) {
 			break
 		}
 		raw += "\n" + l
-		seen += len([]rune(strings.Join(strings.Fields(l), " "))) + 1
+		if words := strings.Fields(l); len(words) > 0 {
+			seen += len([]rune(strings.Join(words, " "))) + 1
+		}
 	}
 	return head, summary, raw
 }
@@ -707,6 +709,17 @@ func linesSecret(text string) string {
 	return ""
 }
 
+// joinedSecret looks for a secret at the start of every word: the lines were joined.
+func joinedSecret(text string) bool {
+	words := strings.Fields(text)
+	for i := range words {
+		if linesSecret(strings.Join(words[i:min(len(words), i+3)], " ")) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // nameHidden reports whether the file name of a note in the vault may hold a secret. Older versions
 // wrote such notes: a rule or incident is named after its source, a lesson or decision after its title.
 func nameHidden(f front, text string) bool {
@@ -721,7 +734,10 @@ func nameHidden(f front, text string) bool {
 	return false
 }
 
-var adrNameRe = regexp.MustCompile(`^adr-\d{4,}`)
+var (
+	adrNameRe = regexp.MustCompile(`^adr-\d{4,}`)
+	hashEndRe = regexp.MustCompile(`-[0-9a-f]{6}\.md$`)
+)
 
 // hiddenPath is a note's path for a message without the part of its name that can hold a secret.
 // An ADR's number stays, and the hash that ends the name of a lesson and of a promoted copy.
@@ -732,7 +748,7 @@ func hiddenPath(at, typ string) string {
 	}
 	s := path.Dir(at) + "/" + adrNameRe.FindString(base) + "(name withheld: it has a secret)"
 	if promoted || typ == Lesson {
-		s += base[max(0, len(base)-len("-1a2b3c.md")):]
+		s += hashEndRe.FindString(base)
 	}
 	return s
 }

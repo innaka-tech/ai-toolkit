@@ -148,8 +148,10 @@ func find(v *Vault, q search, limit int) []Recalled {
 				r.Type, r.From, r.Manual = "note", manualFrom, true
 			}
 			title, rest := titleAndBody(body, d.Name())
-			if titleSecret(title) {
-				return nil // "ADR-0001: KEY=value", which older versions wrote
+			// Older versions wrote "ADR-0001: KEY=value", names made from a secret, and a handoff's
+			// lines joined into one.
+			if titleSecret(title) || aitkNote && (nameHidden(f, text) || f.Type == Blocker && joinedSecret(rest)) {
+				return nil
 			}
 			r.Title = clip(title, 100)
 			if f.Type == Incident && verified { // every incident shares the same fixed text

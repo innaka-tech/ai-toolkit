@@ -82,7 +82,11 @@ func oldProject(t *testing.T) (*project.Project, *Vault) {
 	put := func(typ, id, title, source, rel string) {
 		n := &note{front: front{Schema: Schema, ID: v.Project + "/" + id, Repo: v.Repo, Type: typ, Project: v.Project, Visibility: v.Visibility, Status: "active", Source: source, Tags: []string{"aitk"}}, Title: title, Body: "Because.", Rel: rel}
 		text, copied := promotedText(n)
-		for at, s := range map[string]string{filepath.Join(v.ProjectDir(), filepath.FromSlash(rel)): render(n), filepath.Join(v.globalDir(), filepath.FromSlash(copied)): text} {
+		files := map[string]string{filepath.Join(v.ProjectDir(), filepath.FromSlash(rel)): render(n)}
+		if typ != Incident { // never promoted
+			files[filepath.Join(v.globalDir(), filepath.FromSlash(copied))] = text
+		}
+		for at, s := range files {
 			os.MkdirAll(filepath.Dir(at), 0o755)
 			os.WriteFile(at, []byte(s), 0o644)
 		}
@@ -90,6 +94,7 @@ func oldProject(t *testing.T) (*project.Project, *Vault) {
 	put(Decision, "decision/adr-0003", "ADR-0003: "+kv, "docs/adr/0003-x.md", "Decisions/adr-0003-db-password-zk3qp9vlx7rt2wmb.md")
 	put(Lesson, "lesson/0123456789", "Config note: "+kv, "docs/ai/knowledge/ops.md", "Lessons/config-note-db-password-zk3qp9vlx7rt2wmb-012345.md")
 	put(Rule, "rule/standard-db-password-zk3qp9vlx7rt2wmb", "Standard: "+kv, "docs/ai/standards/"+kv+".md", "Rules/standard-db-password-zk3qp9vlx7rt2wmb.md")
+	put(Incident, "incident/2026-db-password-zk3qp9vlx7rt2wmb", "Failed: Checkout timeouts", "docs/ai/incidents/2026-"+kv+".md", "Incidents/2026-db-password-zk3qp9vlx7rt2wmb.md")
 	return p, v
 }
 
@@ -114,7 +119,7 @@ func TestOldNotesWithASecretInTheirNameAreNotPrinted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Moved) != 1 || len(r.Archived) != 2 || holds(strings.Join(append(r.Moved, r.Archived...), " ")) {
+	if len(r.Moved) != 1 || len(r.Archived) != 3 || holds(strings.Join(append(r.Moved, r.Archived...), " ")) {
 		t.Fatalf("moved %q archived %q", r.Moved, r.Archived)
 	}
 	if !strings.Contains(r.Moved[0], "Decisions/adr-0003(name withheld") || !strings.Contains(strings.Join(r.Archived, " "), "-012345.md") {
@@ -131,8 +136,11 @@ func TestOldNotesEditedByHandAreNotPrinted(t *testing.T) {
 		}
 		return nil
 	})
+	// One title is corrected, so its note would move.
+	os.MkdirAll(p.Path("docs/adr"), 0o755)
+	os.WriteFile(p.Path("docs/adr/0003-x.md"), []byte("---\nstatus: accepted\ndate: 2026-12-01\n---\n\n# ADR-0003: Use a vault\n\nBecause.\n"), 0o644)
 	r, err := Sync(p, v, false)
-	if err != nil || len(r.Conflicts) != 3 || holds(strings.Join(r.Conflicts, " ")) {
+	if err != nil || len(r.Conflicts) != 4 || holds(strings.Join(r.Conflicts, " ")) {
 		t.Fatalf("%v %q", err, r.Conflicts)
 	}
 }
@@ -142,8 +150,19 @@ func TestOldNotesAreNotRecalled(t *testing.T) {
 	_, v := oldProject(t)
 	other := *v
 	other.Project, other.Repo = "web", "web"
-	if hits := Recall(&other, "config note standard because password", 10); len(hits) != 0 {
+	blocked := func(id, why string) {
+		n := &note{front: front{Schema: Schema, ID: "api/blocker/" + id, Repo: v.Repo, Type: Blocker, Project: v.Project, Visibility: v.Visibility, Status: "active"}, Title: "Blocked: Worker stuck", Body: why}
+		os.MkdirAll(filepath.Join(v.ProjectDir(), "Blockers"), 0o755)
+		os.WriteFile(filepath.Join(v.ProjectDir(), "Blockers", id+".md"), []byte(render(n)), 0o644)
+	}
+	blocked("t-1", "Waiting for "+kv+" from ops")
+	blocked("t-2", "Waiting for DB_PASSWORD: Zk3qP9vLx7Rt2WmB")
+	if hits := Recall(&other, "config note standard because password checkout timeouts worker stuck", 10); len(hits) != 0 {
 		t.Fatalf("recalled: %+v", hits)
+	}
+	blocked("t-3", "Waiting for the vendor's answer: they check the token")
+	if hits := Recall(&other, "worker stuck vendor", 10); len(hits) != 1 {
+		t.Fatalf("an ordinary blocker is recalled: %+v", hits)
 	}
 	ok := &note{front: front{Schema: Schema, ID: "api/decision/adr-0004", Repo: v.Repo, Type: Decision, Project: v.Project, Visibility: v.Visibility, Status: "active"}, Title: "ADR-0004: Password rotation", Body: "Because."}
 	os.WriteFile(filepath.Join(v.ProjectDir(), "Decisions", "adr-0004-password-rotation.md"), []byte(render(ok)), 0o644)
