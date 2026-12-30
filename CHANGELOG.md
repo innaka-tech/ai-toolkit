@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.16.2] - 2026-12-30
+
+The 2nd brain commands no longer show a secret they withhold.
+
 ### Fixed
 
 - `aitk brain promote`, `sync` and `status` no longer print a secret from the title or file name of a note they withhold. They say which file to change, or in which folder to rename one; the `promote` list shows such notes as `withheld`.
