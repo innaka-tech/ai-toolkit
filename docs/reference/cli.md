@@ -668,6 +668,18 @@ aitk switch <tool> [flags]
       --print         print how to start the tool instead of starting it
 ```
 
+## `aitk talk`
+
+Print the active reply style (nothing when no short style is set)
+
+```
+aitk talk [flags]
+```
+
+```
+      --hook   read a Claude Code prompt event on stdin and follow the mode the user set in that session
+```
+
 ## `aitk task`
 
 Create, start, list, show, and update tasks

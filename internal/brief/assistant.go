@@ -8,7 +8,6 @@ import (
 	"github.com/innaka-tech/ai-toolkit/v2/internal/profile"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/slop"
-	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/task"
 )
 
@@ -22,7 +21,7 @@ type Persona struct {
 // characterRules turn [assistant] character and talk into brief rules, so every agent session
 // gets them without a slash command. Here the per-person AITK_* overrides apply.
 func characterRules(c project.Config) []string {
-	return style.Rules(c.CharacterMode(), c.TalkMode())
+	return c.LiveStyleRules()
 }
 
 // pickPersonas chooses the personas the active task needs. Signals are deliberately simple and

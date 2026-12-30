@@ -19,13 +19,26 @@ func Rules(character, talk string) []string {
 	if character != "off" {
 		r = append(r, "Correct defects you find: fix in scope test-first, otherwise file a task. End with Skipped: and Risk: lines.")
 	}
-	switch talk {
-	case "lite":
-		r = append(r, "Talk lite: terse full sentences, one line per point, no filler. Never shorten code, commands, paths, errors, warnings, questions for the user, or Skipped/Risk.")
-	case "caveman":
-		r = append(r, "Talk caveman: short blunt sentences, no filler, fragments fine. Never shorten code, commands, paths, errors, warnings, questions for the user, or Skipped/Risk.")
+	if t := Talk(talk); t != "" {
+		r = append(r, t)
 	}
 	return r
+}
+
+// exact is what a talk mode never shortens and never counts against its limit.
+const exact = " Never shorten code, commands, paths, errors, warnings, questions for the user, or Skipped/Risk; they do not count against the limit."
+
+// Talk is the rule of a talk mode ("" for normal). It gives a limit and an example because
+// "short sentences" alone still lets a model write many of them.
+func Talk(mode string) string {
+	switch mode {
+	case "lite":
+		return "Talk lite: answer first, at most 8 lines, terse full sentences, one line per point, no filler or recap; longer only when the user asks for detail." + exact
+	case "caveman":
+		return "Talk caveman: answer first, at most 5 short lines or 3 bullets, about 10 words each, fragments fine; no intro, filler, recap, or list of steps you took; longer only when the user asks for detail. " +
+			"Write \"Test fail. Null id. Fixed in parser.\", not \"I looked into the failing test and found that the id was null, so I fixed it in the parser.\"" + exact
+	}
+	return ""
 }
 
 // Section renders rules for a file that is committed: it names aitk.toml as the source and the

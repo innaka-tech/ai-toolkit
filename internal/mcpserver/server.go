@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/project"
 	"github.com/innaka-tech/ai-toolkit/v2/internal/slash"
-	"github.com/innaka-tech/ai-toolkit/v2/internal/style"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"io"
 	"net/http"
@@ -45,7 +44,7 @@ func serverInstructions(root string) string {
 	if err != nil {
 		return instructions // not an aitk project, or aitk.toml is invalid: brief says why
 	}
-	rules := style.Rules(p.Config.CharacterMode(), p.Config.TalkMode())
+	rules := p.Config.LiveStyleRules()
 	if len(rules) == 0 {
 		return instructions
 	}

@@ -101,7 +101,7 @@ Semua perintah terpasang native di Claude Code, Codex, OpenCode, Gemini CLI, Qwe
 ### Karakter dan gaya bicara
 
 - **Karakter lean senior engineer** (diadaptasi dari [Ponytail](https://github.com/DietrichGebert/ponytail), MIT): perubahan terkecil yang benar-benar berfungsi, tidak pernah memangkas validasi, error handling, keamanan, atau aksesibilitas, dan setiap jawaban ditutup dengan **Skipped:** dan **Risk:**. Mode: `lite`, `full`, `ultra`, `off` (`/aitk-lean`).
-- **Caveman**: jawaban singkat dan hemat token (`/aitk-caveman lite|full|off`). Kode, perintah, path, error, peringatan, pertanyaan untuk Anda, dan baris Skipped/Risk tidak pernah dipotong.
+- **Caveman**: jawaban singkat dan hemat token, maksimal 5 baris pendek kecuali Anda minta detail (`/aitk-caveman lite|full|off`). Di Claude Code mode ini diingatkan ulang di setiap pesan. Kode, perintah, path, error, peringatan, pertanyaan untuk Anda, dan baris Skipped/Risk tidak pernah dipotong.
 
 Keduanya bisa diatur di tiga tingkat; yang lebih spesifik menang:
 
@@ -164,7 +164,7 @@ Tidak ada yang perlu menyuruh agen memakai aitk. Empat lapisan memastikannya:
 
 | Tool | Repository (`adapters sync`) | Mesin (`setup`) |
 |---|---|---|
-| Claude Code | `CLAUDE.md` → `@AGENTS.md`, `.mcp.json`, SessionStart hook, Agent Skill | `~/.claude/CLAUDE.md`, Agent Skill tingkat user, commands, MCP via `claude mcp add --scope user` |
+| Claude Code | `CLAUDE.md` → `@AGENTS.md`, `.mcp.json`, hook SessionStart dan UserPromptSubmit, Agent Skill | `~/.claude/CLAUDE.md`, Agent Skill tingkat user, commands, MCP via `claude mcp add --scope user` |
 | Codex CLI | `AGENTS.md` (native) | `~/.codex/AGENTS.md`, MCP di `~/.codex/config.toml`, prompts, Agent Skill |
 | OpenCode | `AGENTS.md` (native), MCP di `opencode.json` | `~/.config/opencode/AGENTS.md`, MCP di `opencode.json` |
 | Gemini CLI | `.gemini/settings.json`: AGENTS.md sebagai konteks, MCP, SessionStart hook | `~/.gemini/GEMINI.md`, MCP di `settings.json` |
