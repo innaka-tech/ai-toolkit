@@ -235,14 +235,14 @@ func (a *app) brainCmd() *cobra.Command {
 			var b strings.Builder
 			for _, n := range list {
 				fmt.Fprintf(&b, "%-10s %-28s %s\n", orElse(n.State, "-"), n.ID, n.Title)
-				if n.State != "" && n.State != brain.Promoted && n.State != brain.Outdated {
+				if n.Path != "" && n.State != brain.Promoted && n.State != brain.Outdated {
 					fmt.Fprintf(&b, "%-10s %s\n", "", n.Path)
 				}
 			}
 			if len(list) == 0 {
 				b.WriteString("no lessons, rules or decisions yet")
 			} else {
-				b.WriteString("Promote one with: aitk brain promote <id>. outdated: promote it again.\nedited: by hand, not recalled. renamed: from this repository under another name, or from the same starter.\norphan: nothing in the repository matches it (corrected, removed, or archived by age), delete the file if it no longer holds")
+				b.WriteString("Promote one with: aitk brain promote <id>. outdated: promote it again.\nedited: by hand, not recalled. renamed: from this repository under another name, or from the same starter.\nwithheld: has secret-like text, change what the title says.\norphan: nothing in the repository matches it (corrected, removed, or archived by age), delete the file if it no longer holds")
 			}
 			return &result{data: list, human: b.String()}, nil
 		}

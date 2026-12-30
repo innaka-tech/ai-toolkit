@@ -46,6 +46,7 @@ const (
 	Outdated = "outdated" // the repository changed since: promote again
 	Edited   = "edited"   // by a person: neither recalled nor overwritten
 	Renamed  = "renamed"  // from this repository under another project name, or from the same starter
+	Withheld = "withheld" // the note has secret-like text: the title says what to change
 	Orphan   = "orphan"   // nothing in the repository matches it any more (a lesson's id follows its text)
 )
 
@@ -139,6 +140,15 @@ func Promotions(p *project.Project, v *Vault) ([]Promotion, error) {
 	}
 	out := []Promotion{}
 	for _, n := range notes {
+		if secretIn(n) != "" {
+			id, why := withheldAs(n)
+			pr := Promotion{ID: shortID(id), Type: n.Type, Title: why, State: Withheld}
+			if c, ok := copies[shortID(n.ID)]; ok { // promoted before the secret came in, or by an older aitk
+				pr.Path = shownPath(rel(v.Dir, c.path), c.front.Source)
+			}
+			out = append(out, pr)
+			continue
+		}
 		pr := Promotion{ID: shortID(n.ID), Type: n.Type, Title: n.Title}
 		if c, ok := copies[pr.ID]; ok {
 			text, _ := promotedText(n)
@@ -166,7 +176,11 @@ func orphans(p *project.Project, v *Vault, notes []*note, copies map[string]glob
 			if s := c.state(v, c.text); s != Promoted {
 				state = s
 			}
-			out = append(out, Promotion{ID: id, Type: c.front.Type, Title: c.title, State: state, Path: rel(v.Dir, c.path)})
+			pr := Promotion{ID: id, Type: c.front.Type, Title: c.title, State: state, Path: shownPath(rel(v.Dir, c.path), c.front.Source)}
+			if pathSecret(c.front.Source) != "" { // the id and title come from that name
+				pr.ID, pr.Title = c.front.Type+"/withheld", "its source's name has a secret: delete the file"
+			}
+			out = append(out, pr)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
@@ -206,6 +220,10 @@ func Promote(p *project.Project, v *Vault, ref string, dry bool) (*Promotion, er
 	var n *note
 	for _, c := range notes {
 		names := []string{c.ID, shortID(c.ID), strings.TrimSuffix(c.Rel, ".md"), link(v, c.Rel), "aitk/Global/" + strings.TrimSuffix(globalRel(c.front, c.Title), ".md")}
+		if secretIn(c) != "" {
+			id, _ := withheldAs(c)
+			names = append(names, shortID(id))
+		}
 		for _, name := range names {
 			if strings.EqualFold(want, name) {
 				n = c
@@ -215,11 +233,9 @@ func Promote(p *project.Project, v *Vault, ref string, dry bool) (*Promotion, er
 	if n == nil {
 		return nil, apperr.New("E_BRAIN_NOTE", apperr.ExitUsage, "aitk brain promote (lists the notes and their ids)", "no lesson, rule or decision %q in this repository", clip(ref, 120))
 	}
-	if rule := pathSecret(n.Source); rule != "" {
-		return nil, apperr.New("E_SECRET", apperr.ExitGate, "rename the source file without the secret", "the source path of %s has secret-like text (%s); it was not promoted", n.ID, rule)
-	}
 	if rule := secretIn(n); rule != "" {
-		return nil, apperr.New("E_SECRET", apperr.ExitGate, "remove the secret from "+n.Source, "%s has secret-like text (%s); it was not promoted", n.ID, rule)
+		id, why := withheldAs(n)
+		return nil, apperr.New("E_SECRET", apperr.ExitGate, why, "%s has secret-like text (%s); it was not promoted", id, rule)
 	}
 	text, name := promotedText(n)
 	target := filepath.Join(v.globalDir(), filepath.FromSlash(name))

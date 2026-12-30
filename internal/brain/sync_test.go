@@ -3,6 +3,7 @@ package brain
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +47,30 @@ func TestRecallLimitCountsFolders(t *testing.T) {
 	walkLimit = old
 	if got := Recall(v, "ledger posting", 5); len(got) != 1 {
 		t.Fatalf("the note is found within the limit: %v", got)
+	}
+}
+
+// A note an older aitk wrote for a file whose name has a secret is archived without its name.
+func TestArchiveHidesASecretSourceName(t *testing.T) {
+	root := t.TempDir()
+	at := filepath.Join(root, "Rules", "standard-db-password-zk3qp9vlx7rt2wmb.md")
+	os.MkdirAll(filepath.Dir(at), 0o755)
+	os.WriteFile(at, []byte("---\nstatus: active\n---\n\nx\n"), 0o644)
+	res := &SyncResult{}
+	if err := archive(root, existingNote{path: at, clean: true, source: "docs/ai/standards/DB_PASSWORD=Zk3qP9vLx7Rt2WmB.md"}, false, res); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(res.Archived, ""); !strings.HasPrefix(got, "Rules/(name withheld") {
+		t.Fatalf("archived: %q", got)
+	}
+	if got := shownPath("Rules/a.md", "docs/a.md"); got != "Rules/a.md" {
+		t.Fatalf("an ordinary name stays: %q", got)
+	}
+}
+
+func TestWithheldAsNamesACleanFolder(t *testing.T) {
+	n := &note{front: front{Project: "api", ID: "api/rule/standard-x", Type: Rule, Source: "docs/DB_PASSWORD=Zk3qP9vLx7Rt2WmB/deep/x.md"}}
+	if id, why := withheldAs(n); strings.Contains(id+why, "Zk3q") || !strings.Contains(why, "in docs (") || !strings.HasPrefix(id, "api/rule/withheld-") {
+		t.Fatalf("%q %q", id, why)
 	}
 }

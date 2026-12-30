@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -109,7 +110,8 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 	var keep []*note
 	for _, n := range notes {
 		if rule := secretIn(n); rule != "" {
-			res.Withheld = append(res.Withheld, n.ID+" ("+rule+")")
+			id, why := withheldAs(n)
+			res.Withheld = append(res.Withheld, id+" ("+rule+"): "+why)
 			continue
 		}
 		keep = append(keep, n)
@@ -159,7 +161,7 @@ func Sync(p *project.Project, v *Vault, dry bool) (*SyncResult, error) {
 		var moveFrom string
 		if olds := existing.byID[n.ID]; len(olds) == 1 && !samePath(olds[0].path, path) {
 			if !olds[0].clean {
-				res.Conflicts = append(res.Conflicts, rel(root, olds[0].path))
+				res.Conflicts = append(res.Conflicts, olds[0].shown(root))
 				continue
 			}
 			moveFrom = olds[0].path
@@ -252,7 +254,7 @@ func archive(root string, old existingNote, dry bool, res *SyncResult) error {
 		return nil
 	}
 	if !old.clean {
-		res.Conflicts = append(res.Conflicts, rel(root, old.path))
+		res.Conflicts = append(res.Conflicts, old.shown(root))
 		return nil
 	}
 	b, err := os.ReadFile(old.path)
@@ -265,7 +267,7 @@ func archive(root string, old existingNote, dry bool, res *SyncResult) error {
 			return err
 		}
 	}
-	res.Archived = append(res.Archived, rel(root, old.path))
+	res.Archived = append(res.Archived, old.shown(root))
 	return nil
 }
 
@@ -637,6 +639,29 @@ func pathSecret(path string) string {
 	return ""
 }
 
+// withheldAs names a withheld note in messages: its id, and what to change. The id of a note comes
+// from its file's name and its title from the text, so either can hold the secret.
+func withheldAs(n *note) (id, why string) {
+	if pathSecret(n.Source) == "" {
+		return n.ID, "remove the secret from " + n.Source
+	}
+	dir := path.Dir(n.Source)
+	for pathSecret(dir) != "" {
+		dir = path.Dir(dir)
+	}
+	sum := sha256.Sum256([]byte(n.Source))
+	return n.Project + "/" + n.Type + "/withheld-" + hex.EncodeToString(sum[:3]), "rename a file in " + dir + " (or a folder below it): its name has the secret"
+}
+
+// shownPath is a vault path for a message, without the name when it comes from a source whose name
+// has a secret: an older aitk wrote such notes.
+func shownPath(at, source string) string {
+	if pathSecret(source) == "" {
+		return at
+	}
+	return path.Dir(at) + "/(name withheld: it has a secret)"
+}
+
 // secretIn returns the first secret rule a note's text trips, or "".
 func secretIn(n *note) string {
 	all := strings.Join([]string{n.Title, n.Body, n.Task, strings.Join(pathLines(n.Source), "\n"), n.State, n.Date, strings.Join(n.Tags, " "), n.Raw}, "\n")
@@ -761,8 +786,12 @@ func parseFront(text string) (front, bool) {
 type existingNote struct {
 	path   string
 	status string
+	source string
 	clean  bool
 }
+
+// shown is the note's path for a message. See shownPath.
+func (e existingNote) shown(root string) string { return shownPath(rel(root, e.path), e.source) }
 
 type existingSet struct{ byID map[string][]existingNote }
 
@@ -806,7 +835,7 @@ func scan(v *Vault, root string) (existingSet, error) {
 		if !ok || f.Schema != Schema || !strings.HasPrefix(f.ID, prefix) || !v.ours(f.Repo) {
 			return nil // a person's file, or a note of another repository: never ours to change
 		}
-		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, clean: clean(v, string(b), f.ID)})
+		set.byID[f.ID] = append(set.byID[f.ID], existingNote{path: path, status: f.Status, source: f.Source, clean: clean(v, string(b), f.ID)})
 		return nil
 	})
 	return set, err
